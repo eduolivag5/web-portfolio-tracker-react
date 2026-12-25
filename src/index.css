@@ -1,0 +1,76 @@
+@import "tailwindcss";
+@import "@fontsource-variable/sora";
+
+@theme {
+  --font-sans: "Sora Variable", ui-sans-serif, system-ui, sans-serif;
+
+  /* Color primario de la interfaz (azul claro). Cambiar aqui para cambiarlo en toda la web. */
+  --color-primary-50: var(--color-sky-50);
+  --color-primary-100: var(--color-sky-100);
+  --color-primary-200: var(--color-sky-200);
+  --color-primary-300: var(--color-sky-300);
+  --color-primary-400: var(--color-sky-400);
+  --color-primary-500: var(--color-sky-500);
+  --color-primary-600: var(--color-sky-600);
+  --color-primary-700: var(--color-sky-700);
+  --color-primary-800: var(--color-sky-800);
+  --color-primary-900: var(--color-sky-900);
+  --color-primary-950: var(--color-sky-950);
+
+  /*
+   * Ingresos y gastos. Azul y naranja (y no verde/rojo) porque se distinguen con daltonismo:
+   * validados sobre la superficie oscura de las tarjetas.
+   * income/expense: marcas de los graficos. -text: version clara para importes.
+   */
+  --color-income: #338ced;
+  --color-income-text: #7cc0ff;
+  --color-expense: #e76624;
+  --color-expense-text: #fdba8c;
+
+  --animate-fade-in: fade-in 0.2s ease-out;
+  --animate-pop-in: pop-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-rise: rise 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+html {
+  /* Controles nativos (calendario, scroll, checkbox) en oscuro */
+  color-scheme: dark;
+}
+
+body {
+  @apply min-h-screen bg-[#060912] text-slate-300 antialiased;
+  /* Brillo azul muy sutil en la parte superior */
+  background-image: radial-gradient(70rem 30rem at 70% -12rem, rgb(56 189 248 / 0.07), transparent 70%);
+  background-repeat: no-repeat;
+}
+
+/* Scrollbar discreta */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(51 65 85) transparent;
+}
+
+/* Recharts: sin contorno al hacer clic en las marcas */
+.recharts-wrapper *:focus {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
