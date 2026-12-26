@@ -10,6 +10,8 @@ export type AccountType =
   | 'SAVINGS'
   | 'REMUNERATED'
   | 'DEPOSIT'
+  | 'HOUSING'
+  | 'SHARED'
   | 'INVESTMENT'
   | 'BROKER'
   | 'PENSION'
@@ -19,7 +21,7 @@ export type AccountType =
   | 'CREDIT_CARD'
   | 'OTHER'
 
-export type Frequency = string
+export type Frequency = 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY' | 'BIMONTHLY' | 'QUARTERLY' | 'FOUR_MONTHLY' | 'SEMIANNUAL' | 'ANNUAL'
 
 export interface Account {
   id: number
@@ -121,6 +123,19 @@ export interface CategoryTotal {
   total: number
 }
 
+/** Patrimonio de hoy en la moneda base: cuentas + inversiones + cripto (a precio actual) - deudas. */
+export interface NetWorth {
+  date: string
+  currency: string
+  accounts: number
+  investments: number
+  crypto: number
+  debts: number
+  netWorth: number
+  /** Activos en cartera que no se han sumado porque no tienen precio. */
+  assetsWithoutPrice: string[]
+}
+
 export interface NetWorthPoint {
   date: string
   accounts: number
@@ -140,6 +155,15 @@ export interface NetWorthForecastPoint {
 /** TREND: tendencia del historico. SAVINGS: ahorro medio de los movimientos (poco historico). NONE: sin datos. */
 export type ForecastMethod = 'TREND' | 'SAVINGS' | 'NONE'
 
+/** Valor de 1 unidad de `currency` en la moneda base (EUR). */
+export interface ExchangeRate {
+  id: number
+  currency: string
+  baseCurrency: string
+  rate: number
+  date: string
+}
+
 export interface NetWorthEvolution {
   currency: string
   history: NetWorthPoint[]
@@ -152,4 +176,108 @@ export interface BalanceUpdateRequest {
   balance: number
   date?: string | null
   notes?: string | null
+}
+
+// ---------- Cripto ----------
+
+export interface CryptoAsset {
+  id: number
+  symbol: string
+  name: string
+  /** Id de CoinMarketCap: con el, los precios se actualizan solos. */
+  externalId: string | null
+  currentPrice: number | null
+  priceCurrency: string
+  priceUpdatedAt: string | null
+  notes: string | null
+}
+
+export interface CryptoAssetRequest {
+  symbol: string
+  name: string
+  externalId?: string | null
+  currentPrice?: number | null
+  priceCurrency?: string | null
+  notes?: string | null
+}
+
+/** Posicion calculada a partir de las operaciones. */
+export interface CryptoHolding {
+  assetId: number
+  symbol: string
+  name: string
+  quantity: number
+  /** Total gastado en compras (comisiones incluidas). */
+  totalInvested: number
+  /** Total cobrado en ventas (menos comisiones). */
+  totalSoldProceeds: number
+  /** Coste medio por unidad de lo que queda, en `priceCurrency`. */
+  averageBuyPrice: number | null
+  currentPrice: number | null
+  currentValue: number | null
+  /** Coste de lo que queda (metodo del coste medio). */
+  costBasis: number
+  /** Valor actual - coste de lo que queda. */
+  unrealizedProfitLoss: number | null
+  /** Beneficio de las ventas: cobrado - coste de lo vendido. */
+  realizedProfitLoss: number
+  /** No realizado + realizado (null sin precio si aun queda cantidad). */
+  totalProfitLoss: number | null
+  /** Moneda de los importes (invertido, ventas, valor y ganancia). */
+  currency: string
+  /** Moneda de los precios (actual y medio de compra): USD, la de CoinMarketCap. */
+  priceCurrency: string
+}
+
+export type CryptoTransactionType = 'BUY' | 'SELL' | 'TRANSFER_IN' | 'TRANSFER_OUT' | 'STAKING_REWARD' | 'AIRDROP'
+
+export interface CryptoTransaction {
+  id: number
+  assetId: number
+  assetSymbol: string
+  type: CryptoTransactionType
+  quantity: number
+  pricePerUnit: number | null
+  totalFiat: number | null
+  fiatCurrency: string
+  fee: number | null
+  feeCurrency: string | null
+  /** 'yyyy-MM-ddTHH:mm:ss' */
+  transactionDate: string
+  platform: string | null
+  txHash: string | null
+  notes: string | null
+}
+
+export interface CryptoTransactionRequest {
+  assetId: number
+  type: CryptoTransactionType
+  quantity: number
+  pricePerUnit?: number | null
+  fiatCurrency?: string | null
+  fee?: number | null
+  feeCurrency?: string | null
+  transactionDate: string
+  platform?: string | null
+  txHash?: string | null
+  notes?: string | null
+}
+
+/** Moneda del mercado (CoinMarketCap) para buscarla y darla de alta. */
+export interface CryptoMarketCoin {
+  cmcId: string
+  symbol: string
+  name: string
+  rank: number | null
+  price: number | null
+  percentChange24h: number | null
+  currency: string
+  logoUrl: string
+}
+
+export interface CryptoPriceRefresh {
+  quotes: { assetId: number; symbol: string; price: number; percentChange24h: number | null; currency: string }[]
+  /** Simbolos sin id de CoinMarketCap. */
+  notLinked: string[]
+  refreshedAt: string
 }

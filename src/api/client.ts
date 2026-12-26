@@ -1,5 +1,6 @@
-// Cliente HTTP minimo para la API. Las rutas son relativas (/api/...):
-// en desarrollo, el proxy de Vite las reenvia a http://localhost:8080.
+// Cliente HTTP minimo para la API. Las rutas (/api/...) se prefijan con VITE_API_BASE_URL;
+// si esta vacia son relativas y, en desarrollo, el proxy de Vite las reenvia a API_PROXY_TARGET.
+import { env } from '../lib/env'
 
 /** Error devuelto por la API (ProblemDetail de Spring). */
 export class ApiError extends Error {
@@ -18,13 +19,14 @@ export class ApiError extends Error {
 type Query = Record<string, string | number | boolean | undefined | null>
 
 function buildUrl(path: string, query?: Query): string {
-  if (!query) return path
+  const url = env.apiBaseUrl + path
+  if (!query) return url
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && value !== null && value !== '') params.set(key, String(value))
   }
   const qs = params.toString()
-  return qs ? `${path}?${qs}` : path
+  return qs ? `${url}?${qs}` : url
 }
 
 async function request<T>(method: string, path: string, options: { query?: Query; body?: unknown } = {}): Promise<T> {
@@ -36,7 +38,7 @@ async function request<T>(method: string, path: string, options: { query?: Query
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     })
   } catch {
-    throw new ApiError(0, 'No se puede conectar con la API. ¿Está en marcha en localhost:8080?')
+    throw new ApiError(0, `No se puede conectar con la API${env.apiBaseUrl ? ` (${env.apiBaseUrl})` : ''}. ¿Está en marcha?`)
   }
 
   if (!response.ok) {

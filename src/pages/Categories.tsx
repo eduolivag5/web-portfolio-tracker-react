@@ -3,7 +3,8 @@ import { useState, type FormEvent } from 'react'
 import { categoriesApi, transactionsApi } from '../api/endpoints'
 import type { Category, TransactionType } from '../api/types'
 import { CategoryTreemap, type Slice } from '../components/charts'
-import { Button, Delta, EmptyState, ErrorMessage, Field, FormActions, IconButton, Loading, Modal, PageHeader, Section, Segmented, Tabs } from '../components/ui'
+import { Button, Delta, EmptyState, ErrorMessage, Field, FormActions, IconButton, Loading, LoadingRows, Modal, PageHeader, Section, Segmented, Skeleton, Tabs } from '../components/ui'
+import { SwipeableRow, type SwipeAction } from '../components/SwipeableRow'
 import { useApi } from '../hooks/useApi'
 import { currentMonth, formatMoney, formatMonth, formatMonthShort, monthRange, shiftMonth } from '../lib/format'
 import { inputClass } from '../lib/styles'
@@ -28,8 +29,11 @@ export default function Categories() {
   const prevMonth = shiftMonth(month, -1)
   const from = monthRange(prevMonth).from
   const to = monthRange(month).to
-  const categories = useApi(() => categoriesApi.list())
-  const transactions = useApi(() => transactionsApi.list({ from, to }), [from, to])
+  const categories = useApi(['categories'], () => categoriesApi.list())
+  // Cada resultado lleva su mes: al cambiar de mes se sigue viendo el anterior (atenuado) hasta que llega el nuevo
+  const transactions = useApi(['transactions', 'month', month], async () => ({ month, list: await transactionsApi.list({ from, to }) }))
+  const shownMonth = transactions.data?.month ?? month
+  const stale = transactions.data !== undefined && transactions.loading
 
   async function handleDelete(c: Category) {
     if (!confirm(`¿Eliminar la categoría "${c.name}"? Sus movimientos se quedarán sin categoría.`)) return
@@ -46,11 +50,11 @@ export default function Categories() {
 
   // Importe, importe del mes anterior y numero de movimientos de cada categoria
   const rows = new Map<number | 'none', Row>(ofType.map((c) => [c.id, { category: c, amount: 0, previous: 0, count: 0 }]))
-  for (const t of transactions.data ?? []) {
+  for (const t of transactions.data?.list ?? []) {
     if (t.type !== type) continue
     const key = t.categoryId ?? 'none'
     const row = rows.get(key) ?? { category: null, amount: 0, previous: 0, count: 0 }
-    if (t.transactionDate.startsWith(month)) {
+    if (t.transactionDate.startsWith(shownMonth)) {
       row.amount += t.netAmount
       row.count += 1
     } else {
@@ -73,8 +77,8 @@ export default function Categories() {
   }))
 
   const isExpense = type === 'EXPENSE'
-  const prevLabel = formatMonthShort(prevMonth)
-  const loading = (categories.loading && !categories.data) || (transactions.loading && !transactions.data)
+  const prevLabel = formatMonthShort(shiftMonth(shownMonth, -1))
+  const loading = categories.data === undefined || (transactions.data === undefined && !transactions.error)
 
   return (
     <>
@@ -99,7 +103,7 @@ export default function Categories() {
         }
       />
 
-      <div className="mb-10">
+      <div className="mb-8">
         <Tabs
           value={type}
           onChange={setType}
@@ -119,14 +123,14 @@ export default function Categories() {
       {categories.error ? (
         <ErrorMessage error={categories.error} />
       ) : loading ? (
-        <Loading className="h-80" />
+        <CategoriesSkeleton />
       ) : (
-        <>
+        <div className={`transition-opacity duration-200 ${stale ? 'opacity-50' : ''}`}>
           {/* Cabecera: total del mes + mapa de rectangulos */}
-          <div className="mb-14 grid animate-rise items-stretch gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)]">
+          <div className="mb-10 grid animate-rise items-stretch gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)]">
             <div className="flex flex-col">
               <p className="text-xs font-semibold tracking-[0.16em] text-slate-500 uppercase">{isExpense ? 'Gastado' : 'Ingresado'} en el mes</p>
-              <p className="mt-3 text-5xl font-semibold tracking-tighter text-white tabular-nums">{formatMoney(total)}</p>
+              <p className="mt-2 text-4xl font-semibold tracking-tighter text-white tabular-nums sm:text-5xl">{formatMoney(total)}</p>
               <div className="mt-2">
                 <Delta current={total} previous={previousTotal} upIsGood={!isExpense} label={prevLabel} />
               </div>
@@ -164,7 +168,7 @@ export default function Categories() {
                 <CategoryTreemap slices={slices} height={300} />
               ) : (
                 <div className="grid h-[300px] place-items-center rounded-2xl border border-dashed border-white/[0.08]">
-                  <EmptyState title={`Sin ${isExpense ? 'gastos' : 'ingresos'} en ${formatMonth(month).toLowerCase()}`} icon={Tag} />
+                  <EmptyState title={`Sin ${isExpense ? 'gastos' : 'ingresos'} en ${formatMonth(shownMonth).toLowerCase()}`} icon={Tag} />
                 </div>
               )}
             </div>
@@ -211,7 +215,7 @@ export default function Categories() {
               </div>
             )}
           </Section>
-        </>
+        </div>
       )}
 
       {editing && (
@@ -229,6 +233,29 @@ export default function Categories() {
         </Modal>
       )}
     </>
+  )
+}
+
+/** Hueco de carga con la forma de la pagina: total del mes, resumen, mapa y ranking. */
+function CategoriesSkeleton() {
+  return (
+    <div aria-busy>
+      <div className="mb-10 grid items-stretch gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)]">
+        <div className="flex flex-col">
+          <Skeleton className="h-3 w-32" />
+          <Skeleton className="mt-3 h-10 w-52 rounded-lg sm:h-12" />
+          <Skeleton className="mt-3 h-4 w-28" />
+          <div className="mt-8 space-y-5 border-t border-white/[0.07] pt-5 lg:mt-auto">
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-full" />
+          </div>
+        </div>
+        <Loading className="h-[300px]" />
+      </div>
+      <Skeleton className="mb-6 h-5 w-24" />
+      <LoadingRows rows={6} avatar="size-8" />
+    </div>
   )
 }
 
@@ -253,9 +280,15 @@ function RankRow({
   const change = row.previous > 0 ? ((row.amount - row.previous) / row.previous) * 100 : null
   const empty = row.amount === 0
 
-  return (
-    <li
-      className={`group grid grid-cols-[2rem_minmax(0,1fr)_auto_4.5rem] items-center gap-x-5 border-b border-white/[0.05] py-3.5 md:grid-cols-[2rem_minmax(0,1.6fr)_6rem_8rem_minmax(0,1fr)_8rem_4.5rem] ${
+  // Movil: deslizar a la izquierda para editar o borrar (y tocar la fila para editar)
+  const actions: SwipeAction[] = [
+    ...(onEdit ? [{ key: 'edit', label: 'Editar', icon: Pencil, className: 'bg-primary-500 text-white', onClick: onEdit }] : []),
+    ...(onDelete ? [{ key: 'delete', label: 'Borrar', icon: Trash2, className: 'bg-loss text-white', onClick: onDelete }] : []),
+  ]
+
+  const content = (
+    <div
+      className={`group grid grid-cols-[2rem_minmax(0,1fr)_auto_4.5rem] items-center gap-x-5 py-3.5 md:grid-cols-[2rem_minmax(0,1.6fr)_6rem_8rem_minmax(0,1fr)_8rem_4.5rem] pointer-coarse:grid-cols-[2rem_minmax(0,1fr)_auto] md:pointer-coarse:grid-cols-[2rem_minmax(0,1.6fr)_6rem_8rem_minmax(0,1fr)_8rem] ${
         empty ? 'text-slate-500' : ''
       }`}
     >
@@ -279,7 +312,7 @@ function RankRow({
         ) : Math.abs(change) < 0.5 ? (
           <span className="text-xs text-slate-400">=</span>
         ) : (
-          <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${change > 0 === upIsGood ? 'text-emerald-300' : 'text-rose-300'}`}>
+          <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${change > 0 === upIsGood ? 'text-gain' : 'text-loss'}`}>
             {change > 0 ? <ArrowUpRight className="size-3.5" strokeWidth={2.5} /> : <ArrowDownRight className="size-3.5" strokeWidth={2.5} />}
             {Math.abs(change).toLocaleString('es-ES', { maximumFractionDigits: 0 })}%
           </span>
@@ -295,10 +328,22 @@ function RankRow({
 
       <span className={`text-right text-sm font-semibold tabular-nums ${empty ? 'text-slate-500' : 'text-white'}`}>{formatMoney(row.amount)}</span>
 
-      <div className="flex justify-end gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+      <div className="flex justify-end gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:hidden">
         {onEdit && <IconButton icon={Pencil} label="Editar" onClick={onEdit} />}
         {onDelete && <IconButton icon={Trash2} label="Borrar" tone="danger" onClick={onDelete} />}
       </div>
+    </div>
+  )
+
+  return (
+    <li className="border-b border-white/[0.05]">
+      {actions.length > 0 ? (
+        <SwipeableRow actions={actions} onTap={onEdit}>
+          {content}
+        </SwipeableRow>
+      ) : (
+        content
+      )}
     </li>
   )
 }
@@ -347,7 +392,6 @@ function CategoryForm({
         </span>
         <div>
           <p className="font-semibold text-white">{name || 'Nueva categoría'}</p>
-          <p className="text-xs text-slate-500">El icono se elige según el nombre</p>
         </div>
       </div>
 

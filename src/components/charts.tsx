@@ -340,7 +340,7 @@ export function CategoryTreemap({ slices, height = 300 }: { slices: Slice[]; hei
 // ---------- Barra de reparto (cuentas) ----------
 
 /** Barra horizontal apilada con hueco de 2px entre segmentos. Al pasar el raton muestra el segmento. */
-export function AllocationBar({ items }: { items: Slice[] }) {
+export function AllocationBar({ items, noun = 'cuenta' }: { items: Slice[]; /** Que es cada segmento, para la ayuda. */ noun?: string }) {
   const [hovered, setHovered] = useState<string | null>(null)
   const total = items.reduce((sum, s) => sum + s.value, 0)
   const active = items.find((s) => s.key === hovered)
@@ -356,7 +356,7 @@ export function AllocationBar({ items }: { items: Slice[] }) {
             <span className="tabular-nums">{Math.round((active.value / total) * 100)}%</span>
           </span>
         ) : (
-          <span>Pasa el ratón por la barra para ver cada cuenta</span>
+          <span>Pasa el ratón por la barra para ver cada {noun}</span>
         )}
       </div>
       <div className="flex h-3.5 gap-[2px]" onMouseLeave={() => setHovered(null)}>
@@ -377,7 +377,7 @@ export function AllocationBar({ items }: { items: Slice[] }) {
 
 // ---------- Evolucion del patrimonio con prevision ----------
 
-const NET_WORTH_COLOR = '#38bdf8' // primary-400: una sola serie, distinguida por el trazo (continuo / discontinuo)
+const NET_WORTH_COLOR = '#6b8cff' // primary-400: una sola serie, distinguida por el trazo (continuo / discontinuo)
 
 interface NetWorthDatum {
   label: string

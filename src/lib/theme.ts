@@ -29,6 +29,7 @@ import {
   Ticket,
   TrendingUp,
   Undo2,
+  Users,
   UtensilsCrossed,
   Vault,
   Wallet,
@@ -39,8 +40,8 @@ import type { AccountType, Category } from '../api/types'
 
 /** Colores de los graficos (los mismos que --color-income/--color-expense de index.css). */
 export const chartColors = {
-  income: '#338ced',
-  expense: '#e76624',
+  income: '#3d7bff',
+  expense: '#ff6a1a',
   grid: '#1a2233', // un paso sobre el fondo
   axis: '#64748b', // slate-500
   reference: '#94a3b8', // slate-400: lineas de referencia (media...)
@@ -52,7 +53,7 @@ export const chartColors = {
  * Paleta categorica para modo oscuro, en orden fijo (validada para daltonismo por pares adyacentes).
  * Se usa para categorias sin color, para las cuentas y como color por defecto de las categorias nuevas.
  */
-export const categoricalPalette = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263']
+export const categoricalPalette = ['#3d7bff', '#ff6a1a', '#00c29a', '#f5a400', '#ff4f9a', '#14c43a', '#a48bff', '#ff5c5c']
 
 /** Color de una categoria: el suyo o, si no tiene, uno fijo segun su id (sigue a la categoria, no a su posicion). */
 export function categoryColor(category: Pick<Category, 'id' | 'color'> | undefined | null): string {
@@ -71,6 +72,8 @@ export const accountTypeIcon: Record<AccountType, LucideIcon> = {
   SAVINGS: PiggyBank,
   REMUNERATED: HandCoins,
   DEPOSIT: Vault,
+  HOUSING: House,
+  SHARED: Users,
   INVESTMENT: ChartLine,
   BROKER: ChartLine,
   PENSION: Briefcase,

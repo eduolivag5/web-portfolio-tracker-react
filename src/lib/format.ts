@@ -1,4 +1,4 @@
-import type { AccountType, PaymentMethod, TransactionType } from '../api/types'
+import type { AccountType, CryptoTransactionType, Frequency, PaymentMethod, TransactionType } from '../api/types'
 
 export function formatMoney(amount: number | null | undefined, currency = 'EUR'): string {
   return new Intl.NumberFormat('es-ES', { style: 'currency', currency, useGrouping: 'always' }).format(amount ?? 0)
@@ -20,6 +20,12 @@ export function toIsoDate(date: Date): string {
 
 export function today(): string {
   return toIsoDate(new Date())
+}
+
+/** Suma meses y/o dias a una fecha 'yyyy-MM-dd'. */
+export function addToDate(iso: string, { months = 0, days = 0 }: { months?: number; days?: number }): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return toIsoDate(new Date(y, m - 1 + months, d + days))
 }
 
 /** 'yyyy-MM' del mes actual. */
@@ -63,8 +69,10 @@ export const accountTypeLabels: Record<AccountType, string> = {
   SAVINGS: 'Ahorro',
   REMUNERATED: 'Remunerada',
   DEPOSIT: 'Depósito',
+  HOUSING: 'Cuenta vivienda',
+  SHARED: 'Compartida',
   INVESTMENT: 'Inversión',
-  BROKER: 'Broker',
+  BROKER: 'Bróker / inversión',
   PENSION: 'Plan de pensiones',
   CASH: 'Efectivo',
   LOAN: 'Préstamo',
@@ -74,11 +82,45 @@ export const accountTypeLabels: Record<AccountType, string> = {
 }
 
 /**
- * Tipos de cuenta que se pueden crear desde el formulario basico.
- * El resto (remuneradas, depositos, prestamos, hipotecas) necesitan intereses o vencimientos:
- * se añadiran cuando el formulario tenga esos campos.
+ * Cuentas con el dinero bloqueado (depositos, inversiones, pensiones): no se ofrecen al registrar
+ * ingresos y gastos, porque no se puede pagar ni cobrar directamente desde ellas.
  */
-export const basicAccountTypes: AccountType[] = ['CHECKING', 'SAVINGS', 'CASH', 'CREDIT_CARD', 'INVESTMENT', 'BROKER', 'PENSION', 'OTHER']
+export const lockedAccountTypes: AccountType[] = ['DEPOSIT', 'INVESTMENT', 'BROKER', 'PENSION']
+
+/**
+ * Tipos de cuenta que se pueden crear desde el formulario.
+ * INVESTMENT, PENSION y OTHER siguen existiendo en la API (para cuentas ya creadas) pero no se ofrecen:
+ * las inversiones se registran como BROKER. Prestamos e hipotecas necesitan cuotas: aun no se ofrecen.
+ */
+export const basicAccountTypes: AccountType[] = ['CHECKING', 'SAVINGS', 'DEPOSIT', 'HOUSING', 'SHARED', 'BROKER', 'CASH', 'CREDIT_CARD']
+
+/** Cada cuanto se cobran los intereses (null: al vencimiento). */
+export const frequencyLabels: Record<Frequency, string> = {
+  DAILY: 'Diario',
+  WEEKLY: 'Semanal',
+  BIWEEKLY: 'Quincenal',
+  MONTHLY: 'Mensual',
+  BIMONTHLY: 'Bimestral',
+  QUARTERLY: 'Trimestral',
+  FOUR_MONTHLY: 'Cuatrimestral',
+  SEMIANNUAL: 'Semestral',
+  ANNUAL: 'Anual',
+}
+
+/**
+ * Intereses brutos de un deposito al vencer: capital × TIN × dias / 365.
+ * Es la misma formula (interes simple) que usa la API en /api/accounts/{id}/interest-estimate.
+ */
+export function depositInterest(principal: number, annualRate: number, openingDate: string, maturityDate: string): number {
+  const days = (Date.parse(maturityDate) - Date.parse(openingDate)) / 86_400_000
+  return Math.round((principal * annualRate * days) / 365) / 100
+}
+
+/** Tipos que exigen un interes anual en la API. */
+export const ratedAccountTypes: AccountType[] = ['REMUNERATED', 'DEPOSIT', 'HOUSING', 'LOAN', 'MORTGAGE']
+
+/** Tipos que pueden tener un interes anual, sin que sea obligatorio. */
+export const optionalRateAccountTypes: AccountType[] = ['CHECKING']
 
 /** Importe abreviado para ejes: 1.200 -> '1,2 mil'. */
 export function formatCompact(amount: number): string {
@@ -102,4 +144,51 @@ export function formatDayHeading(iso: string): string {
 export function formatMonthShort(month: string): string {
   const [y, m] = month.split('-').map(Number)
   return new Date(y, m - 1, 1).toLocaleDateString('es-ES', { month: 'short' }).replace('.', '')
+}
+
+// ---------- Cripto ----------
+
+/** Cantidad de cripto: hasta 8 decimales, sin ceros sobrantes (0,0425). */
+/** Cifras que se muestran como maximo en cantidades y precios de monedas. */
+const MAX_DIGITS = 5
+
+/** Decimales para no pasar de MAX_DIGITS cifras en total (las de la parte entera nunca se recortan). */
+function digitOptions(value: number, minFraction: number): Intl.NumberFormatOptions {
+  const abs = Math.abs(value)
+  if (abs === 0) return { minimumFractionDigits: minFraction, maximumFractionDigits: minFraction }
+  if (abs < 1) return { maximumSignificantDigits: MAX_DIGITS }
+  const fraction = Math.max(0, MAX_DIGITS - (Math.floor(Math.log10(abs)) + 1))
+  return { minimumFractionDigits: Math.min(minFraction, fraction), maximumFractionDigits: fraction }
+}
+
+/** Cantidad de una moneda con 5 cifras como mucho (0,0012345 / 1,2345 / 12.345). Se trunca: nunca muestra de mas. */
+export function formatQuantity(quantity: number): string {
+  return quantity.toLocaleString('es-ES', { ...digitOptions(quantity, 0), useGrouping: 'always', roundingMode: 'trunc' })
+}
+
+/** Precio por unidad con 5 cifras como mucho: 87.234 $ / 1.234,5 € / 0,12345 €. */
+export function formatPrice(price: number | null | undefined, currency = 'EUR'): string {
+  if (price == null) return '—'
+  return new Intl.NumberFormat('es-ES', { style: 'currency', currency, useGrouping: 'always', ...digitOptions(price, 2) }).format(price)
+}
+
+/** Porcentaje con signo: +2,35% / −1,20%. */
+export function formatSignedPercent(value: number): string {
+  const sign = value > 0 ? '+' : value < 0 ? '−' : ''
+  return sign + Math.abs(value).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%'
+}
+
+/** Importe con signo: +762,50 € / −120,00 €. */
+export function formatSignedMoney(value: number, currency = 'EUR'): string {
+  const sign = value > 0 ? '+' : value < 0 ? '−' : ''
+  return sign + formatMoney(Math.abs(value), currency)
+}
+
+export const cryptoTransactionTypeLabels: Record<CryptoTransactionType, string> = {
+  BUY: 'Compra',
+  SELL: 'Venta',
+  TRANSFER_IN: 'Entrada',
+  TRANSFER_OUT: 'Salida',
+  STAKING_REWARD: 'Staking',
+  AIRDROP: 'Airdrop',
 }

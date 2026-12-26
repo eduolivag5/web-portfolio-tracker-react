@@ -6,6 +6,15 @@ import type {
   Category,
   CategoryRequest,
   CategoryTotal,
+  CryptoAsset,
+  CryptoAssetRequest,
+  CryptoHolding,
+  CryptoMarketCoin,
+  CryptoPriceRefresh,
+  CryptoTransaction,
+  CryptoTransactionRequest,
+  ExchangeRate,
+  NetWorth,
   NetWorthEvolution,
   Transaction,
   TransactionFilters,
@@ -24,7 +33,13 @@ export const accountsApi = {
 }
 
 export const netWorthApi = {
+  current: () => api.get<NetWorth>('/api/net-worth'),
   evolution: (months = 12, forecastMonths = 12) => api.get<NetWorthEvolution>('/api/net-worth/evolution', { months, forecastMonths }),
+}
+
+export const exchangeRatesApi = {
+  /** Ultimo tipo de cada divisa respecto a la moneda base. */
+  latest: () => api.get<ExchangeRate[]>('/api/exchange-rates'),
 }
 
 export const categoriesApi = {
@@ -36,9 +51,28 @@ export const categoriesApi = {
 
 export const transactionsApi = {
   list: (filters: TransactionFilters = {}) => api.get<Transaction[]>('/api/transactions', { ...filters }),
+  get: (id: number) => api.get<Transaction>(`/api/transactions/${id}`),
   totalsByCategory: (type: TransactionType, from: string, to: string) =>
     api.get<CategoryTotal[]>('/api/transactions/totals-by-category', { type, from, to }),
   create: (data: TransactionRequest) => api.post<Transaction>('/api/transactions', data),
   update: (id: number, data: TransactionRequest) => api.put<Transaction>(`/api/transactions/${id}`, data),
   remove: (id: number) => api.delete(`/api/transactions/${id}`),
+}
+
+export const cryptoApi = {
+  assets: () => api.get<CryptoAsset[]>('/api/crypto/assets'),
+  /** Importes en `currency` (por defecto, la del precio: USD); los precios siempre van en USD. */
+  holdings: (currency?: string) => api.get<CryptoHolding[]>('/api/crypto/assets/holdings', { currency }),
+  createAsset: (data: CryptoAssetRequest) => api.post<CryptoAsset>('/api/crypto/assets', data),
+  updateAsset: (id: number, data: CryptoAssetRequest) => api.put<CryptoAsset>(`/api/crypto/assets/${id}`, data),
+  /** Borra la cripto y todas sus operaciones. */
+  removeAsset: (id: number) => api.delete(`/api/crypto/assets/${id}`),
+  transactions: (assetId?: number) => api.get<CryptoTransaction[]>('/api/crypto/transactions', { assetId }),
+  createTransaction: (data: CryptoTransactionRequest) => api.post<CryptoTransaction>('/api/crypto/transactions', data),
+  updateTransaction: (id: number, data: CryptoTransactionRequest) => api.put<CryptoTransaction>(`/api/crypto/transactions/${id}`, data),
+  removeTransaction: (id: number) => api.delete(`/api/crypto/transactions/${id}`),
+  /** Busca en CoinMarketCap por simbolo o nombre (a traves de la API). */
+  search: (query: string) => api.get<CryptoMarketCoin[]>('/api/crypto/prices/search', { query }),
+  /** Actualiza los precios; sin `force`, reutiliza la consulta de los ultimos 5 minutos. */
+  refreshPrices: (force = false) => api.post<CryptoPriceRefresh>(`/api/crypto/prices/refresh?force=${force}`),
 }

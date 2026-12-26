@@ -1,17 +1,58 @@
 import { ArrowRight, ChartPie, LineChart, Plus, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { accountsApi, categoriesApi, netWorthApi, transactionsApi } from '../api/endpoints'
-import type { NetWorthEvolution } from '../api/types'
+import { accountsApi, categoriesApi, cryptoApi, netWorthApi, transactionsApi } from '../api/endpoints'
+import type { NetWorth, NetWorthEvolution } from '../api/types'
 import { CashflowChart, CategoryDonut, NetWorthChart, type CashflowPoint, type Slice } from '../components/charts'
+import { AccountAvatar } from '../components/AccountAvatar'
 import TransactionList from '../components/TransactionList'
-import { Button, Delta, EmptyState, ErrorMessage, Kpi, KpiStrip, Loading, Modal, PageHeader, Section } from '../components/ui'
+import { BigNumber, Button, Delta, EmptyState, ErrorMessage, Kpi, KpiStrip, Loading, LoadingRows, Modal, PageHeader, Section } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { accountTypeLabels, currentMonth, formatMoney, formatMonth, formatMonthShort, monthRange, shiftMonth } from '../lib/format'
-import { accountColor, accountTypeIcon, categoryColor, chartColors, tint } from '../lib/theme'
+import { categoryColor, chartColors } from '../lib/theme'
 import TransactionForm from './TransactionForm'
 
 const MONTHS = 6
+
+/** Desglose del patrimonio bajo la cifra principal: solo las partes que tienen valor (las cuentas siempre). */
+function NetWorthBreakdown({ data }: { data: NetWorth }) {
+  const parts: { label: string; value: number; to?: string; negative?: boolean }[] = [
+    { label: 'Cuentas', value: data.accounts, to: '/cuentas' },
+    { label: 'Cripto', value: data.crypto, to: '/cripto' },
+    { label: 'Inversiones', value: data.investments },
+    { label: 'Deudas', value: data.debts, to: '/cuentas', negative: true },
+  ].filter((p, i) => i === 0 || p.value !== 0)
+
+  return (
+    <div className="mt-3 animate-fade-in">
+      <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
+        {parts.map((p) => {
+          const content = (
+            <>
+              <span className="text-slate-500">{p.label}</span>
+              <span className={'font-semibold tabular-nums ' + (p.negative ? 'text-loss' : 'text-slate-200')}>
+                {p.negative ? '−' : ''}
+                {formatMoney(p.value)}
+              </span>
+            </>
+          )
+          return p.to ? (
+            <Link key={p.label} to={p.to} className="flex items-baseline gap-1.5 transition-colors hover:[&>span:last-child]:text-white">
+              {content}
+            </Link>
+          ) : (
+            <div key={p.label} className="flex items-baseline gap-1.5">
+              {content}
+            </div>
+          )
+        })}
+      </div>
+      {data.assetsWithoutPrice.length > 0 && (
+        <p className="mt-2 text-xs text-slate-500">Sin precio, no suman: {data.assetsWithoutPrice.join(', ')}</p>
+      )}
+    </div>
+  )
+}
 
 function SeeAll({ to, label }: { to: string; label: string }) {
   return (
@@ -28,11 +69,16 @@ export default function Dashboard() {
   const [creating, setCreating] = useState(false)
 
   // Cada bloque carga por separado: si uno falla, el resto se sigue mostrando
-  const total = useApi(() => accountsApi.totalBalance())
-  const accounts = useApi(() => accountsApi.list(true))
-  const transactions = useApi(() => transactionsApi.list({ from, to }), [from, to])
-  const categories = useApi(() => categoriesApi.list())
-  const evolution = useApi(() => netWorthApi.evolution(12, 12))
+  // Patrimonio: cuentas + cripto + inversiones - deudas. Antes se ponen al dia los precios de cripto
+  // (la API reutiliza los de los ultimos 5 min); si fallan, se usa el ultimo precio guardado.
+  const netWorth = useApi(['net-worth', 'current'], async () => {
+    await cryptoApi.refreshPrices().catch(() => null)
+    return netWorthApi.current()
+  })
+  const accounts = useApi(['accounts', { onlyActive: true }], () => accountsApi.list(true))
+  const transactions = useApi(['transactions', from, to], () => transactionsApi.list({ from, to }))
+  const categories = useApi(['categories'], () => categoriesApi.list())
+  const evolution = useApi(['net-worth', 12, 12], () => netWorthApi.evolution(12, 12))
 
   const list = transactions.data ?? []
 
@@ -70,6 +116,10 @@ export default function Dashboard() {
   }
   const slices = [...byCategory.values()]
 
+  // Indicadores del mes: hueco mientras cargan (y no un 0 € que luego cambia); '—' si fallan
+  const txReady = transactions.data !== undefined
+  const kpi = (value: string) => (txReady ? value : transactions.error ? '—' : undefined)
+
   return (
     <>
       <PageHeader
@@ -83,31 +133,30 @@ export default function Dashboard() {
       />
 
       {/* Cifra principal */}
-      <div className="mb-10 animate-rise">
-        <p className="text-xs font-semibold tracking-[0.16em] text-slate-500 uppercase">Saldo total</p>
-        <p className="mt-3 text-5xl font-semibold tracking-tighter text-white tabular-nums sm:text-7xl">
-          {total.data ? formatMoney(total.data.totalBalance) : total.error ? '—' : '…'}
-        </p>
-        {total.error != null && <p className="mt-2 text-sm text-rose-300">No se ha podido cargar el saldo.</p>}
+      <div className="mb-8 animate-rise">
+        <p className="text-xs font-semibold tracking-[0.16em] text-slate-500 uppercase">Patrimonio total</p>
+        <BigNumber value={netWorth.data ? formatMoney(netWorth.data.netWorth) : netWorth.error ? '—' : undefined} />
+        {netWorth.data && <NetWorthBreakdown data={netWorth.data} />}
+        {netWorth.error != null && <p className="mt-2 text-sm text-rose-300">No se ha podido cargar el patrimonio.</p>}
       </div>
 
-      <KpiStrip className="mb-14">
+      <KpiStrip className="mb-10">
         <Kpi
           label="Ingresos del mes"
           marker={chartColors.income}
-          value={formatMoney(current.income)}
+          value={kpi(formatMoney(current.income))}
           footer={<Delta current={current.income} previous={previous.income} upIsGood label={prevLabel} />}
         />
         <Kpi
           label="Gastos del mes"
           marker={chartColors.expense}
-          value={formatMoney(current.expense)}
+          value={kpi(formatMoney(current.expense))}
           footer={<Delta current={current.expense} previous={previous.expense} upIsGood={false} label={prevLabel} />}
         />
-        <Kpi label="Ahorro del mes" value={formatMoney(savings)} footer={<Delta current={savings} previous={prevSavings} upIsGood label={prevLabel} />} />
+        <Kpi label="Ahorro del mes" value={kpi(formatMoney(savings))} footer={<Delta current={savings} previous={prevSavings} upIsGood label={prevLabel} />} />
         <Kpi
           label="Tasa de ahorro"
-          value={rate === null ? '—' : `${Math.round(rate)}%`}
+          value={kpi(rate === null ? '—' : `${Math.round(rate)}%`)}
           footer={
             <div className="flex items-center gap-3">
               <div className="h-1 w-20 overflow-hidden rounded-full bg-white/[0.07]">
@@ -125,7 +174,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      <Section title="Evolución del patrimonio" subtitle="Último año y previsión a 12 meses" className="mb-14">
+      <Section title="Evolución del patrimonio" className="mb-10">
         {evolution.loading && !evolution.data ? (
           <Loading className="h-96" />
         ) : evolution.error ? (
@@ -156,7 +205,7 @@ export default function Dashboard() {
 
         <Section title="Últimos movimientos" actions={<SeeAll to="/movimientos" label="Ver todos" />} className="lg:col-span-2">
           {transactions.loading && !transactions.data ? (
-            <Loading />
+            <LoadingRows rows={6} />
           ) : list.length === 0 ? (
             <EmptyState title="Aún no hay movimientos">Registra el primero con «Nuevo movimiento».</EmptyState>
           ) : (
@@ -166,21 +215,20 @@ export default function Dashboard() {
 
         <Section title="Cuentas" actions={<SeeAll to="/cuentas" label="Gestionar" />}>
           {accounts.loading && !accounts.data ? (
-            <Loading />
+            <LoadingRows rows={4} />
           ) : accounts.error ? (
             <ErrorMessage error={accounts.error} />
           ) : !accounts.data?.length ? (
             <EmptyState title="Sin cuentas" icon={Wallet} />
           ) : (
             <ul>
-              {accounts.data.map((a) => {
-                const Icon = accountTypeIcon[a.type]
-                const color = accountColor(a.id)
+              {/* De mayor a menor saldo; las deudas cuentan en negativo y quedan al final */}
+              {[...accounts.data]
+                .sort((a, b) => (b.liability ? -b.currentBalance : b.currentBalance) - (a.liability ? -a.currentBalance : a.currentBalance))
+                .map((a) => {
                 return (
                   <li key={a.id} className="flex items-center gap-3 border-b border-white/[0.05] py-3 last:border-0">
-                    <span className="grid size-9 place-items-center rounded-full" style={{ backgroundColor: tint(color, 0.14), color }}>
-                      <Icon className="size-4" />
-                    </span>
+                    <AccountAvatar account={a} className="size-9" iconClassName="size-4" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-slate-100">{a.name}</p>
                       <p className="text-xs text-slate-500">{accountTypeLabels[a.type]}</p>
@@ -206,7 +254,6 @@ export default function Dashboard() {
             onSaved={() => {
               setCreating(false)
               transactions.reload()
-              total.reload()
               evolution.reload()
             }}
           />
@@ -214,12 +261,6 @@ export default function Dashboard() {
       )}
     </>
   )
-}
-
-const methodNote: Record<NetWorthEvolution['method'], string> = {
-  TREND: 'La previsión sigue la tendencia de tu patrimonio en los meses registrados.',
-  SAVINGS: 'Todavía hay poco histórico: la previsión usa tu ahorro medio mensual de los últimos meses.',
-  NONE: 'No hay datos suficientes para hacer una previsión.',
 }
 
 function NetWorthSection({ evolution }: { evolution: NetWorthEvolution }) {
@@ -245,7 +286,7 @@ function NetWorthSection({ evolution }: { evolution: NetWorthEvolution }) {
           <p className="text-xs text-slate-500">Previsto en {endLabel}</p>
           <p className="mt-1 text-xl font-semibold tracking-tight text-white tabular-nums">{end ? formatMoney(end.netWorth) : '—'}</p>
           {change !== null && (
-            <p className={`mt-0.5 text-xs font-semibold tabular-nums ${change >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+            <p className={`mt-0.5 text-xs font-semibold tabular-nums ${change >= 0 ? 'text-gain' : 'text-loss'}`}>
               {change >= 0 ? '+' : '−'}
               {formatMoney(Math.abs(change))}
             </p>
@@ -260,9 +301,6 @@ function NetWorthSection({ evolution }: { evolution: NetWorthEvolution }) {
         </div>
       </div>
       <NetWorthChart evolution={evolution} />
-      <p className="mt-4 text-xs text-slate-500">
-        {methodNote[evolution.method]} Las inversiones y criptomonedas se valoran al precio actual.
-      </p>
     </>
   )
 }

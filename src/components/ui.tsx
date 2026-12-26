@@ -1,5 +1,17 @@
-import { ArrowDownRight, ArrowUpRight, CircleAlert, Inbox, X, type LucideIcon } from 'lucide-react'
-import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, CircleAlert, Inbox, X, type LucideIcon } from 'lucide-react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type AnimationEvent,
+  type ButtonHTMLAttributes,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { ApiError } from '../api/client'
 
 // ---------- Botones ----------
@@ -69,10 +81,10 @@ export function PageHeader({
   actions?: ReactNode
 }) {
   return (
-    <header className="mb-10 flex flex-wrap items-end justify-between gap-6">
+    <header className="mb-8 flex flex-wrap items-end justify-between gap-6">
       <div>
         {eyebrow && <p className="mb-2 text-xs font-semibold tracking-[0.18em] text-primary-300 uppercase">{eyebrow}</p>}
-        <h1 className="text-4xl font-semibold tracking-tight text-white sm:text-5xl">{title}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">{title}</h1>
         {description && <p className="mt-3 max-w-xl text-sm text-slate-400">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -127,7 +139,7 @@ export function Delta({ current, previous, upIsGood, label }: { current: number;
         <span className="text-slate-400">= igual que {label}</span>
       ) : (
         <>
-          <span className={`inline-flex items-center gap-0.5 font-semibold ${good ? 'text-emerald-300' : 'text-rose-300'}`}>
+          <span className={`inline-flex items-center gap-0.5 font-semibold ${good ? 'text-gain' : 'text-loss'}`}>
             <Icon className="size-3.5" strokeWidth={2.5} />
             {Math.abs(change).toLocaleString('es-ES', { maximumFractionDigits: 0 })}%
           </span>
@@ -156,26 +168,88 @@ export function Kpi({
   footer,
 }: {
   label: string
-  value: string
+  /** Sin valor (undefined), el indicador esta cargando: se muestran huecos en lugar de cifras. */
+  value: string | undefined
   /** Color de la marca que acompaña a la etiqueta (identifica la serie en los graficos). */
   marker?: string
   footer?: ReactNode
 }) {
+  const loading = value === undefined
   return (
     <div className="px-0 lg:px-6 lg:first:pl-0">
       <p className="flex items-center gap-2 text-xs font-medium text-slate-400">
         {marker && <span className="size-2 rounded-full" style={{ backgroundColor: marker }} />}
         {label}
       </p>
-      <p className="mt-2 text-2xl font-semibold tracking-tight text-white tabular-nums sm:text-[1.75rem]">{value}</p>
-      {footer && <div className="mt-1.5">{footer}</div>}
+      {loading ? (
+        <>
+          {/* Mismas alturas que la cifra y el pie, para que nada se mueva al cargar */}
+          <span className="mt-1.5 flex h-7 items-center sm:h-8">
+            <Skeleton className="h-6 w-28 sm:h-7" />
+          </span>
+          {footer && <Skeleton className="mt-2.5 h-3 w-24" />}
+        </>
+      ) : (
+        <>
+          <p className="mt-1.5 animate-fade-in text-xl font-semibold tracking-tight text-white tabular-nums sm:text-2xl">{value}</p>
+          {footer && <div className="mt-1.5 animate-fade-in">{footer}</div>}
+        </>
+      )}
     </div>
+  )
+}
+
+/** Cifra grande de cabecera (saldo total...): un hueco mientras carga. */
+export function BigNumber({ value }: { value: string | undefined }) {
+  return value === undefined ? (
+    <span className="mt-2 flex h-10 items-center sm:h-12">
+      <Skeleton className="h-9 w-56 rounded-lg sm:h-11" />
+    </span>
+  ) : (
+    <p className="mt-2 animate-fade-in text-4xl font-semibold tracking-tighter text-white tabular-nums sm:text-5xl">{value}</p>
   )
 }
 
 // ---------- Selectores ----------
 
-/** Pestañas subrayadas (navegacion de nivel de pagina). */
+/**
+ * Indicador que se desliza hasta la opcion activa (la que lleva data-active="true").
+ * Se coloca midiendo el DOM, sin estado de React: la primera vez aparece en su sitio y,
+ * a partir de ahi, cada cambio se anima (clase is-ready, ver .slide-indicator en index.css).
+ */
+function useSlidingIndicator(active: unknown) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const indicatorRef = useRef<HTMLSpanElement>(null)
+
+  useLayoutEffect(() => {
+    const container = containerRef.current
+    const indicator = indicatorRef.current
+    if (!container || !indicator) return
+    const place = () => {
+      const el = container.querySelector<HTMLElement>(':scope > [data-active="true"]')
+      if (!el) {
+        indicator.style.opacity = '0'
+        return
+      }
+      indicator.style.opacity = '1'
+      indicator.style.width = `${el.offsetWidth}px`
+      indicator.style.transform = `translateX(${el.offsetLeft}px)`
+    }
+    place()
+    const frame = requestAnimationFrame(() => indicator.classList.add('is-ready'))
+    // Recoloca si cambia el tamaño (fuente cargada, ventana, contadores...)
+    const observer = new ResizeObserver(place)
+    observer.observe(container)
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
+  }, [active])
+
+  return { containerRef, indicatorRef }
+}
+
+/** Pestañas subrayadas (navegacion de nivel de pagina): la linea se desliza a la pestaña activa. */
 export function Tabs<T extends string>({
   value,
   options,
@@ -185,8 +259,10 @@ export function Tabs<T extends string>({
   options: { value: T; label: string; count?: number }[]
   onChange: (value: T) => void
 }) {
+  const { containerRef, indicatorRef } = useSlidingIndicator(value)
   return (
-    <div className="flex gap-6 border-b border-white/[0.07]" role="tablist">
+    <div ref={containerRef} className="relative flex gap-6 border-b border-white/[0.07]" role="tablist">
+      <span ref={indicatorRef} aria-hidden className="slide-indicator absolute -bottom-px left-0 h-0.5 rounded-full bg-primary-400" />
       {options.map((o) => {
         const active = value === o.value
         return (
@@ -195,9 +271,10 @@ export function Tabs<T extends string>({
             type="button"
             role="tab"
             aria-selected={active}
+            data-active={active}
             onClick={() => onChange(o.value)}
-            className={`relative -mb-px flex items-center gap-2 border-b-2 pb-3 text-sm font-medium transition-colors ${
-              active ? 'border-primary-400 text-white' : 'border-transparent text-slate-500 hover:text-slate-200'
+            className={`relative flex items-center gap-2 pb-3 text-sm font-medium transition-colors duration-300 ${
+              active ? 'text-white' : 'text-slate-500 hover:text-slate-200'
             }`}
           >
             {o.label}
@@ -213,38 +290,96 @@ export function Tabs<T extends string>({
   )
 }
 
-/** Selector compacto en forma de pastillas. */
+export interface SegmentedOption<T> {
+  value: T
+  label: string
+  icon?: LucideIcon
+  /** Clases del fondo deslizante cuando esta opcion esta activa (por defecto, blanco translucido). */
+  indicatorClassName?: string
+  /** Clases del texto cuando esta opcion esta activa (por defecto, blanco). */
+  activeClassName?: string
+}
+
+/** Selector en forma de pastillas: el fondo se desliza (y cambia de color) a la opcion elegida. */
 export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  fullWidth = false,
+  size = 'sm',
 }: {
   value: T
-  options: { value: T; label: string }[]
+  options: SegmentedOption<T>[]
   onChange: (value: T) => void
+  /** Ocupa todo el ancho, con las opciones repartidas a partes iguales. */
+  fullWidth?: boolean
+  size?: 'sm' | 'md'
 }) {
+  const { containerRef, indicatorRef } = useSlidingIndicator(value)
+  const current = options.find((o) => o.value === value)
   return (
-    <div className="inline-flex rounded-full bg-white/[0.04] p-1 ring-1 ring-white/[0.07]">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          onClick={() => onChange(o.value)}
-          className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-all ${
-            value === o.value ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
+    <div
+      ref={containerRef}
+      role="radiogroup"
+      className={`relative rounded-full bg-white/[0.04] p-1 ring-1 ring-white/[0.07] ${fullWidth ? 'grid gap-1' : 'inline-flex'}`}
+      style={fullWidth ? { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` } : undefined}
+    >
+      <span ref={indicatorRef} aria-hidden className={`slide-indicator absolute inset-y-1 left-0 rounded-full ${current?.indicatorClassName ?? 'bg-white/10'}`} />
+      {options.map((o) => {
+        const active = o.value === value
+        const Icon = o.icon
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            data-active={active}
+            onClick={() => onChange(o.value)}
+            className={`relative flex items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap transition-colors duration-300 ${
+              size === 'md' ? 'px-4 py-2 text-sm' : 'px-3.5 py-1 text-xs'
+            } ${active ? (o.activeClassName ?? 'text-white') : 'text-slate-400 hover:text-slate-200'}`}
+          >
+            {Icon && <Icon className={size === 'md' ? 'size-4' : 'size-3.5'} />}
+            {o.label}
+          </button>
+        )
+      })}
     </div>
   )
 }
 
 // ---------- Estados ----------
 
+/**
+ * Hueco de carga. Ocupa su sitio desde el principio (nada salta al llegar los datos), pero solo se
+ * ve si la carga pasa de 250 ms: si la API responde antes, el contenido aparece sin destello.
+ */
+export function Skeleton({ className = '', style }: { className?: string; style?: CSSProperties }) {
+  return <span aria-hidden className={`skeleton block rounded-md ${className}`} style={style} />
+}
+
+/** Bloque de carga del tamaño de un grafico o seccion. */
 export function Loading({ className = 'h-40' }: { className?: string }) {
-  return <div className={`animate-pulse rounded-2xl bg-white/[0.025] ${className}`} />
+  return <Skeleton className={`rounded-2xl ${className}`} />
+}
+
+/** Filas de carga con la forma de una lista (icono, dos lineas e importe). */
+export function LoadingRows({ rows = 5, avatar = 'size-9' }: { rows?: number; avatar?: string }) {
+  return (
+    <ul aria-busy>
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className="flex items-center gap-3 border-b border-white/[0.05] py-3 last:border-0">
+          <Skeleton className={`shrink-0 rounded-full ${avatar}`} />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-3.5" style={{ width: `${55 - ((i * 13) % 25)}%` }} />
+            <Skeleton className="h-3 w-24" />
+          </div>
+          <Skeleton className="h-4 w-20" />
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 export function EmptyState({ title, children, icon: Icon = Inbox }: { title: string; children?: ReactNode; icon?: LucideIcon }) {
@@ -295,40 +430,88 @@ export function Field({ label, children, className = '' }: { label: string; chil
 
 // ---------- Modal ----------
 
+/** Cierre animado del panel abierto: recibe lo que hay que hacer cuando termine de salir. */
+const ModalCloseContext = createContext<((after?: () => void) => void) | null>(null)
+
+/**
+ * Panel de formularios y detalles.
+ * - PC: entra desde la derecha y ocupa todo el alto, con el fondo oscurecido.
+ * - Movil: ocupa toda la pantalla, como una pagina normal (sin animacion), con flecha para volver.
+ * En PC, al cerrarlo (X, Escape, clic fuera o Cancelar) sale con la misma animacion antes de desmontarse.
+ */
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const [closing, setClosing] = useState(false)
+  const afterClose = useRef<(() => void) | undefined>(undefined)
+
+  const requestClose = useCallback(
+    (after?: () => void) => {
+      // En movil el panel es una pagina normal, sin animacion: se cierra al momento
+      if (!window.matchMedia('(min-width: 640px)').matches) {
+        ;(after ?? onClose)()
+        return
+      }
+      afterClose.current = after
+      setClosing(true)
+    },
+    [onClose],
+  )
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && requestClose()
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+    // La pagina de detras no se desplaza mientras el panel esta abierto
+    const root = document.documentElement
+    const previous = root.style.overflow
+    root.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      root.style.overflow = previous
+    }
+  }, [requestClose])
+
+  function handleAnimationEnd(e: AnimationEvent<HTMLDivElement>) {
+    if (!closing || e.target !== e.currentTarget) return
+    ;(afterClose.current ?? onClose)()
+  }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex animate-fade-in items-start justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm sm:items-center"
-      onMouseDown={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="w-full max-w-lg animate-pop-in rounded-3xl bg-[#0c111c] shadow-2xl shadow-black/60 ring-1 ring-white/10"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-7 pt-6 pb-2">
-          <h2 className="text-lg font-semibold tracking-tight text-white">{title}</h2>
-          <IconButton icon={X} label="Cerrar" onClick={onClose} />
+    <ModalCloseContext.Provider value={requestClose}>
+      <div className="fixed inset-0 z-50" onMouseDown={() => requestClose()}>
+        <div aria-hidden className={`absolute inset-0 hidden bg-black/60 backdrop-blur-[2px] sm:block ${closing ? 'animate-fade-out' : 'animate-fade-in'}`} />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          className={`absolute inset-0 flex flex-col bg-(--panel) [--panel:#060912] sm:left-auto sm:w-full sm:max-w-xl sm:border-l sm:border-white/10 sm:shadow-2xl sm:shadow-black/60 sm:[--panel:#0c111c] ${
+            closing ? 'sm:animate-drawer-out' : 'sm:animate-drawer-in'
+          }`}
+          onMouseDown={(e) => e.stopPropagation()}
+          onAnimationEnd={handleAnimationEnd}
+        >
+          <header className="flex shrink-0 items-center gap-2 border-b border-white/[0.07] px-3 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 sm:px-7 sm:py-5">
+            <span className="sm:hidden">
+              <IconButton icon={ArrowLeft} label="Volver" onClick={() => requestClose()} />
+            </span>
+            <h2 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight text-white">{title}</h2>
+            <span className="hidden sm:block">
+              <IconButton icon={X} label="Cerrar" onClick={() => requestClose()} />
+            </span>
+          </header>
+          <div className="flex-1 overflow-y-auto overscroll-contain">
+            <div className="px-5 pt-6 pb-[calc(1.75rem+env(safe-area-inset-bottom))] sm:px-7">{children}</div>
+          </div>
         </div>
-        <div className="px-7 pt-2 pb-7">{children}</div>
       </div>
-    </div>
+    </ModalCloseContext.Provider>
   )
 }
 
-/** Pie estandar de los formularios en modal. */
+/** Pie estandar de los formularios en panel: queda fijo abajo mientras se desplaza el formulario. */
 export function FormActions({ onCancel, saving, submitLabel = 'Guardar' }: { onCancel: () => void; saving: boolean; submitLabel?: string }) {
+  const requestClose = useContext(ModalCloseContext)
   return (
-    <div className="mt-7 flex justify-end gap-2">
-      <Button variant="ghost" onClick={onCancel}>
+    <div className="sticky bottom-0 z-10 -mx-5 mt-7 flex justify-end gap-2 border-t border-white/[0.07] bg-(--panel)/90 px-5 py-4 backdrop-blur sm:-mx-7 sm:px-7">
+      <Button variant="ghost" onClick={() => (requestClose ? requestClose(onCancel) : onCancel())}>
         Cancelar
       </Button>
       <Button type="submit" disabled={saving}>

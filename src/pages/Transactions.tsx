@@ -4,7 +4,7 @@ import { accountsApi, categoriesApi, transactionsApi } from '../api/endpoints'
 import type { Transaction, TransactionType } from '../api/types'
 import { DailyBars, type DailyPoint } from '../components/charts'
 import TransactionList from '../components/TransactionList'
-import { Button, Delta, EmptyState, ErrorMessage, Kpi, KpiStrip, Loading, Modal, PageHeader, Section, Tabs } from '../components/ui'
+import { Button, Delta, EmptyState, ErrorMessage, Kpi, KpiStrip, Loading, LoadingRows, Modal, PageHeader, Section, Tabs } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { currentMonth, formatMoney, formatMonth, formatMonthShort, monthRange, shiftMonth } from '../lib/format'
 import { inputClass } from '../lib/styles'
@@ -30,23 +30,32 @@ export default function Transactions() {
   const { from: prevFrom } = monthRange(prevMonth)
   const { to } = monthRange(month)
   // Se piden el mes elegido y el anterior (para comparar). Filtro de tipo y busqueda se aplican aqui.
-  const transactions = useApi(() => transactionsApi.list({ from: prevFrom, to }), [prevFrom, to])
+  // Cada resultado lleva su mes: al cambiar de mes se sigue viendo el anterior (atenuado) hasta que llega el nuevo
+  const transactions = useApi(['transactions', 'month', month], async () => ({ month, list: await transactionsApi.list({ from: prevFrom, to }) }))
   // Las cuentas y categorias solo hacen falta para el formulario: si fallan, la lista sigue funcionando
-  const accounts = useApi(() => accountsApi.list(true))
-  const categories = useApi(() => categoriesApi.list())
+  const accounts = useApi(['accounts', { onlyActive: true }], () => accountsApi.list(true))
+  const categories = useApi(['categories'], () => categoriesApi.list())
 
-  const all = (transactions.data ?? []).filter((t) => t.transactionDate.startsWith(month))
-  const previous = (transactions.data ?? []).filter((t) => t.transactionDate.startsWith(prevMonth))
+  // Mes de los datos que se muestran: el elegido, o el anterior mientras llegan los del nuevo
+  const shownMonth = transactions.data?.month ?? month
+  const shownPrev = shiftMonth(shownMonth, -1)
+  const ready = transactions.data !== undefined
+  const stale = ready && transactions.loading
+  const list = transactions.data?.list ?? []
+  const all = list.filter((t) => t.transactionDate.startsWith(shownMonth))
+  const previous = list.filter((t) => t.transactionDate.startsWith(shownPrev))
   const now = totals(all)
   const before = totals(previous)
-  const prevLabel = formatMonthShort(prevMonth)
+  const prevLabel = formatMonthShort(shownPrev)
+  // Indicadores: hueco mientras cargan por primera vez; '—' si fallan
+  const kpi = (value: string) => (ready ? value : transactions.error ? '—' : undefined)
 
   // Gasto de cada dia del mes
-  const [y, m] = month.split('-').map(Number)
+  const [y, m] = shownMonth.split('-').map(Number)
   const daysInMonth = new Date(y, m, 0).getDate()
   const daily: DailyPoint[] = Array.from({ length: daysInMonth }, (_, i) => {
     const day = i + 1
-    const iso = `${month}-${String(day).padStart(2, '0')}`
+    const iso = `${shownMonth}-${String(day).padStart(2, '0')}`
     return {
       day,
       label: new Date(y, m - 1, day).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }),
@@ -104,18 +113,18 @@ export default function Transactions() {
         }
       />
 
-      <KpiStrip className="mb-14">
-        <Kpi label="Ingresos" marker={chartColors.income} value={formatMoney(now.income)} footer={<Delta current={now.income} previous={before.income} upIsGood label={prevLabel} />} />
-        <Kpi label="Gastos" marker={chartColors.expense} value={formatMoney(now.expense)} footer={<Delta current={now.expense} previous={before.expense} upIsGood={false} label={prevLabel} />} />
-        <Kpi label="Ahorro" value={formatMoney(now.savings)} footer={<Delta current={now.savings} previous={before.savings} upIsGood label={prevLabel} />} />
-        <Kpi label="Movimientos" value={String(all.length)} footer={<span className="text-xs text-slate-500">{previous.length} en {prevLabel}</span>} />
+      <KpiStrip className="mb-10">
+        <Kpi label="Ingresos" marker={chartColors.income} value={kpi(formatMoney(now.income))} footer={<Delta current={now.income} previous={before.income} upIsGood label={prevLabel} />} />
+        <Kpi label="Gastos" marker={chartColors.expense} value={kpi(formatMoney(now.expense))} footer={<Delta current={now.expense} previous={before.expense} upIsGood={false} label={prevLabel} />} />
+        <Kpi label="Ahorro" value={kpi(formatMoney(now.savings))} footer={<Delta current={now.savings} previous={before.savings} upIsGood label={prevLabel} />} />
+        <Kpi label="Movimientos" value={kpi(String(all.length))} footer={<span className="text-xs text-slate-500">{previous.length} en {prevLabel}</span>} />
       </KpiStrip>
 
-      <Section title="Gasto diario" subtitle={formatMonth(month)} className="mb-14">
-        {transactions.loading && !transactions.data ? <Loading className="h-44" /> : <DailyBars data={daily} />}
+      <Section title="Gasto diario" subtitle={formatMonth(month)} className={`mb-10 transition-opacity duration-200 ${stale ? 'opacity-50' : ''}`}>
+        {!ready && !transactions.error ? <Loading className="h-44" /> : <DailyBars data={daily} />}
       </Section>
 
-      <section className="animate-rise">
+      <section className={`animate-rise transition-opacity duration-200 ${stale ? 'opacity-50' : ''}`}>
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <Tabs
             value={type}
@@ -138,9 +147,9 @@ export default function Transactions() {
           </div>
         )}
 
-        {transactions.loading && !transactions.data ? (
-          <Loading className="h-72" />
-        ) : transactions.error ? (
+        {!ready && !transactions.error ? (
+          <LoadingRows rows={6} />
+        ) : transactions.error && !stale ? (
           <ErrorMessage error={transactions.error} />
         ) : visible.length === 0 ? (
           <EmptyState title={all.length === 0 ? 'No hay movimientos este mes' : 'Nada coincide con el filtro'}>
