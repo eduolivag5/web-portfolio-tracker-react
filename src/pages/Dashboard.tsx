@@ -1,4 +1,4 @@
-import { ArrowRight, ChartPie, LineChart, Plus, Wallet } from 'lucide-react'
+import { ArrowRight, ChartPie, LineChart, LogOut, Plus, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { accountsApi, categoriesApi, cryptoApi, netWorthApi, transactionsApi } from '../api/endpoints'
@@ -6,8 +6,9 @@ import type { NetWorth, NetWorthEvolution } from '../api/types'
 import { CashflowChart, CategoryDonut, NetWorthChart, type CashflowPoint, type Slice } from '../components/charts'
 import { AccountAvatar } from '../components/AccountAvatar'
 import TransactionList from '../components/TransactionList'
-import { BigNumber, Button, Delta, EmptyState, ErrorMessage, Kpi, KpiStrip, Loading, LoadingRows, Modal, PageHeader, Section } from '../components/ui'
+import { BigNumber, Button, Delta, EmptyState, ErrorMessage, IconButton, Kpi, KpiStrip, Loading, LoadingRows, Modal, PageHeader, Section } from '../components/ui'
 import { useApi } from '../hooks/useApi'
+import { clearSession } from '../lib/auth'
 import { accountTypeLabels, currentMonth, formatMoney, formatMonth, formatMonthShort, monthRange, shiftMonth } from '../lib/format'
 import { categoryColor, chartColors } from '../lib/theme'
 import TransactionForm from './TransactionForm'
@@ -126,9 +127,13 @@ export default function Dashboard() {
         eyebrow={formatMonth(month)}
         title="Resumen"
         actions={
-          <Button icon={Plus} onClick={() => setCreating(true)}>
-            Nuevo movimiento
-          </Button>
+          <>
+            <Button icon={Plus} onClick={() => setCreating(true)}>
+              Nuevo movimiento
+            </Button>
+            {/* En movil no hay barra lateral: cerrar sesion va aqui */}
+            <IconButton icon={LogOut} label="Cerrar sesión" onClick={clearSession} className="lg:hidden" />
+          </>
         }
       />
 

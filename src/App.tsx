@@ -1,13 +1,26 @@
+import { useEffect } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import Layout from './components/Layout'
+import { useIsAuthenticated } from './lib/auth'
+import { queryClient } from './lib/queryClient'
 import Accounts from './pages/Accounts'
 import Categories from './pages/Categories'
 import Crypto from './pages/Crypto'
 import CryptoOperations from './pages/CryptoOperations'
 import Dashboard from './pages/Dashboard'
+import Login from './pages/Login'
 import Transactions from './pages/Transactions'
 
 export default function App() {
+  const authenticated = useIsAuthenticated()
+
+  // Al cerrar o caducar la sesion se borran de memoria los datos ya descargados
+  useEffect(() => {
+    if (!authenticated) queryClient.clear()
+  }, [authenticated])
+
+  if (!authenticated) return <Login />
+
   return (
     <BrowserRouter>
       <Routes>

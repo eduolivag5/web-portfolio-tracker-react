@@ -1,5 +1,6 @@
 // Cliente HTTP minimo para la API. Las rutas (/api/...) se prefijan con VITE_API_BASE_URL;
 // si esta vacia son relativas y, en desarrollo, el proxy de Vite las reenvia a API_PROXY_TARGET.
+import { clearSession, getToken } from '../lib/auth'
 import { env } from '../lib/env'
 
 /** Error devuelto por la API (ProblemDetail de Spring). */
@@ -29,16 +30,30 @@ function buildUrl(path: string, query?: Query): string {
   return qs ? `${url}?${qs}` : url
 }
 
+/** Ruta del login: es la unica que no lleva token, y su 401 significa credenciales incorrectas. */
+export const LOGIN_PATH = '/api/auth/login'
+
 async function request<T>(method: string, path: string, options: { query?: Query; body?: unknown } = {}): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  const token = getToken()
+  if (token && path !== LOGIN_PATH) headers.Authorization = `Bearer ${token}`
+
   let response: Response
   try {
     response = await fetch(buildUrl(path, options.query), {
       method,
-      headers: options.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     })
   } catch {
     throw new ApiError(0, `No se puede conectar con la API${env.apiBaseUrl ? ` (${env.apiBaseUrl})` : ''}. ¿Está en marcha?`)
+  }
+
+  // Token caducado o no valido: se cierra la sesion y la app vuelve a la pantalla de login
+  if (response.status === 401 && path !== LOGIN_PATH) {
+    clearSession()
+    throw new ApiError(401, 'La sesión ha caducado. Vuelve a iniciar sesión.')
   }
 
   if (!response.ok) {

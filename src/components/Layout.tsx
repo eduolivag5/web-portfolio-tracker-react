@@ -1,6 +1,7 @@
-import { ArrowLeftRight, Bitcoin, LayoutDashboard, Tags, Wallet } from 'lucide-react'
+import { ArrowLeftRight, Bitcoin, LayoutDashboard, LogOut, Tags, Wallet } from 'lucide-react'
 import { useLayoutEffect } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
+import { clearSession } from '../lib/auth'
 import { AppLogo } from './AppLogo'
 
 const links = [
@@ -53,6 +54,17 @@ export default function Layout() {
               </NavLink>
             ))}
           </nav>
+
+          <div className="mt-auto px-3 pb-6">
+            <button
+              type="button"
+              onClick={clearSession}
+              className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-400 transition-colors hover:text-slate-100"
+            >
+              <LogOut className="size-[18px] text-slate-500 group-hover:text-slate-300" />
+              Cerrar sesión
+            </button>
+          </div>
         </div>
       </aside>
 

@@ -1,4 +1,4 @@
-import { api } from './client'
+import { api, LOGIN_PATH } from './client'
 import type {
   Account,
   AccountRequest,
@@ -21,6 +21,11 @@ import type {
   TransactionRequest,
   TransactionType,
 } from './types'
+
+export const authApi = {
+  login: (username: string, password: string) =>
+    api.post<{ token: string; tokenType: string; expiresAt: string }>(LOGIN_PATH, { username, password }),
+}
 
 export const accountsApi = {
   list: (onlyActive = false) => api.get<Account[]>('/api/accounts', { onlyActive }),
