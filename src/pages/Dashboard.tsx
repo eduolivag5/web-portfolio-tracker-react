@@ -1,6 +1,6 @@
-import { ArrowRight, ChartPie, LineChart, LogOut, Plus, Wallet } from 'lucide-react'
+import { ArrowRight, ChartPie, LineChart, LogOut, Plus, ShieldCheck, Wallet } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { accountsApi, categoriesApi, cryptoApi, netWorthApi, transactionsApi } from '../api/endpoints'
 import type { NetWorth, NetWorthEvolution } from '../api/types'
 import { CashflowChart, CategoryDonut, NetWorthChart, type CashflowPoint, type Slice } from '../components/charts'
@@ -64,6 +64,7 @@ function SeeAll({ to, label }: { to: string; label: string }) {
 }
 
 export default function Dashboard() {
+  const navigate = useNavigate()
   const month = currentMonth()
   const from = monthRange(shiftMonth(month, -(MONTHS - 1))).from
   const to = monthRange(month).to
@@ -131,7 +132,8 @@ export default function Dashboard() {
             <Button icon={Plus} onClick={() => setCreating(true)}>
               Nuevo movimiento
             </Button>
-            {/* En movil no hay barra lateral: cerrar sesion va aqui */}
+            {/* En movil no hay barra lateral: seguridad y cerrar sesion van aqui */}
+            <IconButton icon={ShieldCheck} label="Seguridad" onClick={() => navigate('/seguridad')} className="lg:hidden" />
             <IconButton icon={LogOut} label="Cerrar sesión" onClick={clearSession} className="lg:hidden" />
           </>
         }

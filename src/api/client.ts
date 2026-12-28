@@ -30,14 +30,15 @@ function buildUrl(path: string, query?: Query): string {
   return qs ? `${url}?${qs}` : url
 }
 
-/** Ruta del login: es la unica que no lleva token, y su 401 significa credenciales incorrectas. */
+/** Ruta del login (y de su segundo paso, /passkey): no llevan token, y su 401 significa credenciales incorrectas. */
 export const LOGIN_PATH = '/api/auth/login'
 
 async function request<T>(method: string, path: string, options: { query?: Query; body?: unknown } = {}): Promise<T> {
+  const isLogin = path.startsWith(LOGIN_PATH)
   const headers: Record<string, string> = {}
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
   const token = getToken()
-  if (token && path !== LOGIN_PATH) headers.Authorization = `Bearer ${token}`
+  if (token && !isLogin) headers.Authorization = `Bearer ${token}`
 
   let response: Response
   try {
@@ -51,7 +52,7 @@ async function request<T>(method: string, path: string, options: { query?: Query
   }
 
   // Token caducado o no valido: se cierra la sesion y la app vuelve a la pantalla de login
-  if (response.status === 401 && path !== LOGIN_PATH) {
+  if (response.status === 401 && !isLogin) {
     clearSession()
     throw new ApiError(401, 'La sesión ha caducado. Vuelve a iniciar sesión.')
   }

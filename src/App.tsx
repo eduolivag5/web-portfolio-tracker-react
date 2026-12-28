@@ -9,6 +9,7 @@ import Crypto from './pages/Crypto'
 import CryptoOperations from './pages/CryptoOperations'
 import Dashboard from './pages/Dashboard'
 import Login from './pages/Login'
+import Security from './pages/Security'
 import Transactions from './pages/Transactions'
 
 export default function App() {
@@ -31,6 +32,7 @@ export default function App() {
           <Route path="cripto" element={<Crypto />} />
           <Route path="cripto/operaciones" element={<CryptoOperations />} />
           <Route path="categorias" element={<Categories />} />
+          <Route path="seguridad" element={<Security />} />
         </Route>
       </Routes>
     </BrowserRouter>

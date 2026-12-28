@@ -281,3 +281,46 @@ export interface CryptoPriceRefresh {
   notLinked: string[]
   refreshedAt: string
 }
+// ---------- Autenticacion y passkeys (Face ID...) ----------
+
+/** Descriptor de una passkey registrada (WebAuthn). Los binarios van en Base64URL. */
+export interface PasskeyDescriptor {
+  type: 'public-key'
+  id: string
+  transports: string[] | null
+}
+
+/** Opciones para navigator.credentials.get (segundo paso del login). */
+export interface PasskeyRequestOptions {
+  challenge: string
+  rpId: string
+  timeout: number
+  userVerification: UserVerificationRequirement
+  allowCredentials: PasskeyDescriptor[]
+}
+
+/** Opciones para navigator.credentials.create (alta de una passkey). */
+export interface PasskeyCreationOptions {
+  challenge: string
+  rp: { id: string; name: string }
+  user: { id: string; name: string; displayName: string }
+  pubKeyCredParams: { type: 'public-key'; alg: number }[]
+  timeout: number
+  attestation: AttestationConveyancePreference
+  authenticatorSelection: { residentKey: ResidentKeyRequirement; userVerification: UserVerificationRequirement }
+  excludeCredentials: PasskeyDescriptor[]
+}
+
+/** Resultado de un paso del login: el token, o el reto que hay que firmar con una passkey. */
+export type LoginResponse =
+  | { status: 'AUTHENTICATED'; token: string; tokenType: string; expiresAt: string }
+  | { status: 'PASSKEY_REQUIRED'; passkey: { flowToken: string; options: PasskeyRequestOptions } }
+
+export interface Passkey {
+  id: number
+  name: string
+  createdAt: string
+  lastUsedAt: string | null
+  /** Sincronizada entre dispositivos (p. ej. por iCloud Llavero). */
+  synced: boolean
+}

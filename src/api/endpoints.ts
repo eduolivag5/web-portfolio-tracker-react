@@ -14,7 +14,10 @@ import type {
   CryptoTransaction,
   CryptoTransactionRequest,
   ExchangeRate,
+  LoginResponse,
   NetWorth,
+  Passkey,
+  PasskeyCreationOptions,
   NetWorthEvolution,
   Transaction,
   TransactionFilters,
@@ -23,8 +26,20 @@ import type {
 } from './types'
 
 export const authApi = {
-  login: (username: string, password: string) =>
-    api.post<{ token: string; tokenType: string; expiresAt: string }>(LOGIN_PATH, { username, password }),
+  /** Primer paso: si hay passkeys registradas devuelve PASSKEY_REQUIRED y el reto para el segundo. */
+  login: (username: string, password: string) => api.post<LoginResponse>(LOGIN_PATH, { username, password }),
+  /** Segundo paso: la respuesta firmada con la passkey (Face ID...). */
+  loginWithPasskey: (flowToken: string, credential: object) =>
+    api.post<LoginResponse>(`${LOGIN_PATH}/passkey`, { flowToken, credential }),
+}
+
+export const passkeysApi = {
+  list: () => api.get<Passkey[]>('/api/auth/passkeys'),
+  registrationOptions: () =>
+    api.post<{ flowToken: string; options: PasskeyCreationOptions }>('/api/auth/passkeys/registration-options'),
+  register: (flowToken: string, name: string, credential: object) =>
+    api.post<Passkey>('/api/auth/passkeys', { flowToken, name, credential }),
+  remove: (id: number) => api.delete(`/api/auth/passkeys/${id}`),
 }
 
 export const accountsApi = {

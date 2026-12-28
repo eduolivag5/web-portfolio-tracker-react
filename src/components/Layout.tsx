@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Bitcoin, LayoutDashboard, LogOut, Tags, Wallet } from 'lucide-react'
+import { ArrowLeftRight, Bitcoin, LayoutDashboard, LogOut, ShieldCheck, Tags, Wallet } from 'lucide-react'
 import { useLayoutEffect } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { clearSession } from '../lib/auth'
@@ -55,7 +55,22 @@ export default function Layout() {
             ))}
           </nav>
 
-          <div className="mt-auto px-3 pb-6">
+          <div className="mt-auto flex flex-col gap-1 px-3 pb-6">
+            <NavLink
+              to="/seguridad"
+              className={({ isActive }) =>
+                `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
+                  isActive ? 'bg-white/[0.06] font-semibold text-white' : 'font-medium text-slate-400 hover:text-slate-100'
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <ShieldCheck className={`size-[18px] ${isActive ? 'text-primary-300' : 'text-slate-500 group-hover:text-slate-300'}`} />
+                  Seguridad
+                </>
+              )}
+            </NavLink>
             <button
               type="button"
               onClick={clearSession}
