@@ -27,7 +27,7 @@ import type {
 
 export const authApi = {
   /** Primer paso: si hay passkeys registradas devuelve PASSKEY_REQUIRED y el reto para el segundo. */
-  login: (username: string, password: string) => api.post<LoginResponse>(LOGIN_PATH, { username, password }),
+  login: (password: string) => api.post<LoginResponse>(LOGIN_PATH, { password }),
   /** Segundo paso: la respuesta firmada con la passkey (Face ID...). */
   loginWithPasskey: (flowToken: string, credential: object) =>
     api.post<LoginResponse>(`${LOGIN_PATH}/passkey`, { flowToken, credential }),

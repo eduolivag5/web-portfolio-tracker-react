@@ -17,10 +17,9 @@ interface PasskeyStep {
 
 /**
  * Pantalla de inicio de sesion: se muestra mientras no haya un token valido.
- * 1. Usuario y contrasena. 2. Si hay passkeys registradas, Face ID (o Touch ID, Windows Hello...).
+ * 1. La clave (la web tiene un unico usuario). 2. Si hay passkeys registradas, Face ID (o Touch ID, Windows Hello...).
  */
 export default function Login() {
-  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [passkeyStep, setPasskeyStep] = useState<PasskeyStep | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -39,7 +38,7 @@ export default function Login() {
     setSubmitting(true)
     setError(null)
     try {
-      const response = await authApi.login(username.trim(), password)
+      const response = await authApi.login(password)
       setPassword('')
       finish(response)
     } catch (err) {
@@ -108,26 +107,18 @@ export default function Login() {
             onSubmit={handlePassword}
             className="space-y-5 rounded-2xl bg-white/[0.03] p-6 ring-1 ring-white/[0.07] backdrop-blur-xl"
           >
-            <Field label="Usuario">
-              <input
-                className={inputClass}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-                required
-                autoFocus
-              />
-            </Field>
-            <Field label="Contraseña">
+            {/* Sin usuario: este campo oculto solo sirve para que el llavero (iCloud, gestores) guarde y rellene la clave */}
+            <input type="text" name="username" autoComplete="username" value="Mis finanzas" readOnly tabIndex={-1} aria-hidden="true" className="sr-only" />
+            <Field label="Clave">
               <input
                 className={inputClass}
                 type="password"
+                name="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
                 required
+                autoFocus
               />
             </Field>
 
