@@ -1,5 +1,5 @@
 import { ArrowLeft, LogIn, ScanFace } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useState, type FocusEvent, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import { authApi } from '../api/endpoints'
 import type { LoginResponse, PasskeyRequestOptions } from '../api/types'
@@ -8,6 +8,15 @@ import { Button, ErrorMessage, Field } from '../components/ui'
 import { setSession } from '../lib/auth'
 import { inputClass } from '../lib/styles'
 import { getPasskeyAssertion, passkeysSupported } from '../lib/webauthn'
+
+/**
+ * Al enfocar un campo en movil, espera a que suba el teclado y lo desplaza a la zona visible
+ * (en iOS el teclado no reduce la pagina, solo tapa su parte inferior).
+ */
+function keepVisibleAboveKeyboard(event: FocusEvent<HTMLInputElement>) {
+  const input = event.currentTarget
+  setTimeout(() => input.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300)
+}
 
 /** Segundo paso pendiente: reto que hay que firmar con la passkey. */
 interface PasskeyStep {
@@ -71,10 +80,11 @@ export default function Login() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center px-5 py-10">
+    // Movil: arriba, para que el teclado (que ocupa la mitad inferior) no tape el campo. PC: centrado
+    <main className="flex min-h-dvh flex-col items-center px-5 pt-[calc(2.5rem+env(safe-area-inset-top))] pb-10 sm:justify-center sm:py-10">
       <div className="w-full max-w-sm animate-page-in">
-        <div className="mb-8 flex flex-col items-center gap-4 text-center">
-          <AppLogo className="size-14 drop-shadow-[0_4px_16px_rgba(76,116,255,0.45)]" />
+        <div className="mb-6 flex flex-col items-center gap-3 text-center sm:mb-8 sm:gap-4">
+          <AppLogo className="size-12 drop-shadow-[0_4px_16px_rgba(76,116,255,0.45)] sm:size-14" />
           <div>
             <h1 className="text-xl font-semibold tracking-tight text-white">Mis finanzas</h1>
             <p className="mt-1 text-sm text-slate-500">
@@ -117,6 +127,8 @@ export default function Login() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
+                enterKeyHint="go"
+                onFocus={keepVisibleAboveKeyboard}
                 required
                 autoFocus
               />
