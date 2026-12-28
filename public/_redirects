@@ -1,0 +1,3 @@
+# Netlify: la app es una SPA y las rutas (/movimientos, /cuentas...) solo existen en React Router.
+# Cualquier ruta que no sea un archivo real devuelve index.html (status 200), asi F5 no da 404.
+/*    /index.html   200
