@@ -8,12 +8,15 @@ export class ApiError extends Error {
   status: number
   /** Errores de validacion por campo, si los hay. */
   fieldErrors: Record<string, string>
+  /** Codigo propio de la API para distinguir errores (p. ej. UNTRUSTED_DEVICE). */
+  code?: string
 
-  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}) {
+  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}, code?: string) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.fieldErrors = fieldErrors
+    this.code = code
   }
 }
 
@@ -62,14 +65,16 @@ async function request<T>(method: string, path: string, options: { query?: Query
   if (!response.ok) {
     let message = `Error ${response.status}`
     let fieldErrors: Record<string, string> = {}
+    let code: string | undefined
     try {
       const problem = await response.json()
       message = problem.detail ?? problem.error ?? message
       fieldErrors = problem.errors ?? {}
+      code = typeof problem.code === 'string' ? problem.code : undefined
     } catch {
       // respuesta sin cuerpo JSON
     }
-    throw new ApiError(response.status, message, fieldErrors)
+    throw new ApiError(response.status, message, fieldErrors, code)
   }
 
   if (response.status === 204) return undefined as T

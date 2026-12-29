@@ -9,7 +9,7 @@ import TransactionList from '../components/TransactionList'
 import { BigNumber, Button, Delta, EmptyState, ErrorMessage, IconButton, Kpi, KpiStrip, Loading, LoadingRows, Modal, PageHeader, Section } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { clearSession } from '../lib/auth'
-import { accountTypeLabels, currentMonth, formatMoney, formatPercent, isPartlyOwned, ownedBalance, formatMonth, formatMonthShort, monthRange, shiftMonth } from '../lib/format'
+import { accountTypeLabels, currentMonth, formatMoney, formatPercent, isOthersAccount, isPartlyOwned, ownedBalance, formatMonth, formatMonthShort, monthRange, shiftMonth } from '../lib/format'
 import { categoryColor, chartColors } from '../lib/theme'
 import TransactionForm from './TransactionForm'
 
@@ -127,6 +127,7 @@ export default function Dashboard() {
       <PageHeader
         eyebrow={formatMonth(month)}
         title="Resumen"
+        fab={{ label: 'Nuevo movimiento', onClick: () => setCreating(true) }}
         actions={
           <>
             <Button icon={Plus} onClick={() => setCreating(true)}>
@@ -230,7 +231,8 @@ export default function Dashboard() {
           ) : (
             <ul>
               {/* De mayor a menor saldo; las deudas cuentan en negativo y quedan al final */}
-              {[...accounts.data]
+              {accounts.data
+                .filter((a) => !isOthersAccount(a))
                 .sort((a, b) => (b.liability ? -ownedBalance(b) : ownedBalance(b)) - (a.liability ? -ownedBalance(a) : ownedBalance(a)))
                 .map((a) => {
                 return (

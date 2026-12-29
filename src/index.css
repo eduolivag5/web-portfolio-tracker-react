@@ -185,6 +185,85 @@ button:not(:disabled),
   50% { background-color: rgb(255 255 255 / 0.075); }
 }
 
+/*
+ * Titulo de pagina que se encoge al bajar (PageHeader). La subida es nativa (capa sticky); aqui va lo que depende
+ * del scroll, que el navegador anima en el mismo hilo: el encogido (y centrado en movil) del titulo y el fondo de la
+ * barra, que aparece desde el 40 % del recorrido. Las medidas llegan como variables desde PageHeader.
+ */
+@supports (animation-timeline: scroll()) {
+  .collapsing-title-shrink {
+    animation: collapsing-title-shrink cubic-bezier(0.45, 0, 0.2, 1) both;
+    animation-timeline: scroll(root block);
+    animation-range: 0px var(--title-range, 1px);
+  }
+  .collapsing-bar {
+    animation: collapsing-bar-in linear both;
+    animation-timeline: scroll(root block);
+    animation-range: calc(var(--title-range, 2px) * 0.4) var(--title-range, 1px);
+  }
+}
+@keyframes collapsing-title-shrink {
+  from { transform: none; }
+  to { transform: translate3d(var(--title-shift-x), 0, 0) scale(var(--title-scale)); }
+}
+@keyframes collapsing-bar-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/*
+ * Boton "+" flotante (PageHeader). Solo se animan transform y opacity, que el navegador hace en la GPU sin recalcular
+ * la pagina; con transform explicito (no las propiedades sueltas scale/translate de Tailwind) para que la transicion
+ * las incluya. Tres capas: el boton entra y sale, el cuerpo reacciona al pulsar y el "+" gira al entrar.
+ */
+.fab {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.6);
+  pointer-events: none;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  -webkit-tap-highlight-color: transparent;
+  /* Salida: rapida y acelerando, para que no estorbe */
+  transition:
+    transform 0.24s cubic-bezier(0.4, 0, 1, 1),
+    opacity 0.2s ease-in;
+}
+.fab[data-visible='true'] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  /* Entrada: frena al final con un rebote muy ligero */
+  transition:
+    transform 0.55s cubic-bezier(0.2, 1.25, 0.35, 1),
+    opacity 0.22s ease-out;
+}
+.fab[data-visible='true']:disabled {
+  opacity: 0.5;
+}
+.fab-icon {
+  transform: rotate(-90deg);
+  transition: transform 0.24s cubic-bezier(0.4, 0, 1, 1);
+}
+.fab[data-visible='true'] .fab-icon {
+  transform: none;
+  transition: transform 0.6s cubic-bezier(0.2, 1.1, 0.35, 1) 0.04s;
+}
+.fab-body {
+  transition:
+    transform 0.4s cubic-bezier(0.2, 1.4, 0.4, 1),
+    background-color 0.2s ease;
+}
+@media (hover: hover) {
+  .fab:hover .fab-body {
+    background-color: var(--color-primary-300);
+    transform: scale(1.05);
+  }
+}
+.fab:active .fab-body {
+  transform: scale(0.9);
+  transition-duration: 0.1s;
+}
+
 /* Recharts: sin contorno al hacer clic en las marcas */
 .recharts-wrapper *:focus {
   outline: none;

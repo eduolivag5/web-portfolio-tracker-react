@@ -18,7 +18,13 @@ export function MerchantAvatar({
       style={{ backgroundColor: logo.bg, color: fg }}
       title={logo.name}
     >
-      {logo.path ? (
+      {logo.parts ? (
+        <svg viewBox="0 0 24 24" className="size-[58%]" role="img" aria-label={logo.name}>
+          {logo.parts.map((part) => (
+            <path key={part.d} d={part.d} fill={part.fill} />
+          ))}
+        </svg>
+      ) : logo.path ? (
         <svg viewBox="0 0 24 24" className="size-[52%]" fill="currentColor" role="img" aria-label={logo.name}>
           <path d={logo.path} />
         </svg>

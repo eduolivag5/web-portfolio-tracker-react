@@ -1,4 +1,4 @@
-import { History, Pencil, Plus, Trash2, Wallet } from 'lucide-react'
+import { History, Pencil, Plus, Trash2, UserRound, Wallet } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { accountsApi } from '../api/endpoints'
 import type { Account, AccountRequest, AccountType, Frequency } from '../api/types'
@@ -18,6 +18,7 @@ import {
   formatMoney,
   formatPercent,
   frequencyLabels,
+  isOthersAccount,
   isPartlyOwned,
   optionalRateAccountTypes,
   ownedBalance,
@@ -52,8 +53,14 @@ export default function Accounts() {
 
   // De mayor a menor saldo tuyo (en deudas, la mayor deuda primero). En las compartidas cuenta solo tu parte
   const list = [...(accounts.data ?? [])].sort((a, b) => ownedBalance(b) - ownedBalance(a))
-  const assets = list.filter((a) => a.active && !a.liability)
-  const debts = list.filter((a) => a.active && a.liability)
+  // Las cuentas de otras personas (tu parte 0 %) salen en su grupo, al final y apagadas, pero no suman en los totales
+  const others = list.filter((a) => a.active && isOthersAccount(a))
+  const assets = list.filter((a) => a.active && !a.liability && !isOthersAccount(a))
+  const debts = list.filter((a) => a.active && a.liability && !isOthersAccount(a))
+  // Orden de cada grupo: las que tienen saldo; despues, apagadas, las vacias y las de otras personas
+  const withDimmedLast = (group: Account[], extra: Account[]) => [...group.filter((a) => !isDimmed(a)), ...group.filter(isDimmed), ...extra]
+  const assetRows = withDimmedLast(assets, others.filter((a) => !a.liability))
+  const debtRows = withDimmedLast(debts, others.filter((a) => a.liability))
   // Color de cada cuenta: el de su banco (en tonos distintos si hay varias del mismo) o uno de la paleta
   const colors = accountBrandColors(list)
   const inactive = list.filter((a) => !a.active)
@@ -69,6 +76,7 @@ export default function Accounts() {
       <PageHeader
         eyebrow="Patrimonio"
         title="Cuentas"
+        fab={{ label: 'Nueva cuenta', onClick: () => setEditing('new') }}
         actions={
           <Button icon={Plus} onClick={() => setEditing('new')}>
             Nueva cuenta
@@ -116,7 +124,7 @@ export default function Accounts() {
           )}
 
           <Section title="Activos" subtitle={formatMoney(assetsTotal)}>
-            <AccountTable accounts={assets} total={assetsTotal} colors={colors} {...rowProps} />
+            <AccountTable accounts={assetRows} total={assetsTotal} colors={colors} {...rowProps} />
             <button
               type="button"
               onClick={() => setEditing('new')}
@@ -126,9 +134,9 @@ export default function Accounts() {
             </button>
           </Section>
 
-          {debts.length > 0 && (
+          {debtRows.length > 0 && (
             <Section title="Deudas" subtitle={formatMoney(debtsTotal)}>
-              <AccountTable accounts={debts} total={debtsTotal} colors={colors} {...rowProps} />
+              <AccountTable accounts={debtRows} total={debtsTotal} colors={colors} {...rowProps} />
             </Section>
           )}
 
@@ -192,9 +200,11 @@ function AccountTable({
     <ul>
       {accounts.map((a) => {
         const color = colors.get(a.id) ?? '#8fb4ff'
-        const share = total ? (ownedBalance(a) / total) * 100 : null
+        const foreign = isOthersAccount(a)
+        const share = total && !isDimmed(a) ? (ownedBalance(a) / total) * 100 : null
         return (
-          <li key={a.id} className="-mx-3">
+          // Vacia o de otra persona: algo apagada (no te afecta), pero se puede seguir editando
+          <li key={a.id} className={`-mx-3 ${isDimmed(a) ? 'opacity-65 transition-opacity hover:opacity-100' : ''}`}>
             {/* Movil: deslizar a la izquierda para registrar saldo, editar o borrar (y tocar la fila para editar) */}
             <SwipeableRow
               onTap={() => onEdit(a)}
@@ -228,10 +238,17 @@ function AccountTable({
               )}
             </div>
             <div className="text-right">
+              {foreign ? (
+                // Su saldo no se sigue (los traspasos que salen la dejarian en negativo): solo se indica que no es tuya
+                <p className="flex items-center justify-end gap-1.5 text-xs whitespace-nowrap text-slate-500">
+                  <UserRound className="size-3.5" /> No es tuya
+                </p>
+              ) : (
               <p className="text-sm font-semibold text-white tabular-nums">
                 {a.liability && '−'}
                 {formatMoney(ownedBalance(a), a.currency)}
               </p>
+              )}
               {/* Compartida: se ve tu parte y, debajo, de cuanto es */}
               {isPartlyOwned(a) && (
                 <p className="text-xs whitespace-nowrap text-slate-500 tabular-nums">
@@ -251,6 +268,11 @@ function AccountTable({
       })}
     </ul>
   )
+}
+
+/** Cuenta que no te afecta ahora: sin saldo o de otra persona. Se muestra mas apagada y al final de su grupo. */
+function isDimmed(a: Account): boolean {
+  return isOthersAccount(a) || a.currentBalance === 0
 }
 
 /** Vencimiento de un deposito e intereses que se cobraran al final. */
@@ -299,7 +321,8 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
   const frequencies = frequency && !depositFrequencies.includes(frequency) ? [...depositFrequencies, frequency] : depositFrequencies
   const showOwnership = type === 'SHARED' || shareOpen || ownership < 100
   const ownershipNumber = showOwnership ? ownership : 100
-  const ownedPreview = ownershipNumber < 100 && balanceNumber ? (balanceNumber * ownershipNumber) / 100 : null
+  const othersAccount = ownershipNumber === 0
+  const ownedPreview = ownershipNumber > 0 && ownershipNumber < 100 && balanceNumber ? (balanceNumber * ownershipNumber) / 100 : null
   const interestPreview =
     isDeposit && rateNumber > 0 && balanceNumber > 0 && openingDate && maturityDate > openingDate
       ? depositInterest(account?.initialAmount ?? balanceNumber, rateNumber, openingDate, maturityDate)
@@ -367,8 +390,8 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
         </Field>
       </div>
       <div className={showRate ? 'grid grid-cols-2 gap-3' : ''}>
-        <Field label={type === 'CREDIT_CARD' ? 'Deuda pendiente (€)' : isDeposit ? 'Importe depositado (€)' : 'Saldo actual (€)'}>
-          <input className={inputClass} inputMode="decimal" required placeholder="0,00" value={balance} onChange={(e) => setBalance(e.target.value)} />
+        <Field label={type === 'CREDIT_CARD' ? 'Deuda pendiente (€)' : isDeposit ? 'Importe depositado (€)' : othersAccount ? 'Saldo actual (€) · opcional' : 'Saldo actual (€)'}>
+          <input className={inputClass} inputMode="decimal" required={!othersAccount} placeholder="0,00" value={balance} onChange={(e) => setBalance(e.target.value)} />
         </Field>
         {showRate && (
           <Field label={needsRate ? 'Interés anual (%)' : 'Interés anual (%) · opcional'}>
@@ -381,12 +404,12 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
         <div className="space-y-3 rounded-2xl p-4 ring-1 ring-white/[0.08]">
           <div className="flex items-baseline justify-between">
             <span className="text-[11px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Tu parte</span>
-            <span className="text-lg font-semibold text-white tabular-nums">{formatPercent(ownership)}</span>
+            <span className="text-lg font-semibold text-white tabular-nums">{ownership === 0 ? 'No es tuya' : formatPercent(ownership)}</span>
           </div>
           <input
             type="range"
             aria-label="Tu parte de la cuenta, en porcentaje"
-            min={1}
+            min={0}
             max={100}
             step={1}
             value={ownership}
@@ -395,7 +418,7 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
           />
           {/* Atajos para los repartos habituales */}
           <div className="flex flex-wrap gap-1.5">
-            {[25, 50, 75, 100].map((p) => (
+            {[0, 25, 50, 75, 100].map((p) => (
               <button
                 key={p}
                 type="button"
@@ -404,12 +427,14 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
                   ownership === p ? 'bg-primary-400/12 text-primary-200 ring-1 ring-primary-400/50' : 'text-slate-400 ring-1 ring-white/[0.08] hover:text-slate-200'
                 }`}
               >
-                {p} %
+                {p === 0 ? 'De otra persona' : `${p} %`}
               </button>
             ))}
           </div>
           <p className="text-xs text-slate-500">
-            {ownedPreview !== null ? (
+            {othersAccount ? (
+              'Es de otra persona: no suma en tu patrimonio. Sirve para registrar lo que aporta, con un traspaso (también recurrente) a tu cuenta compartida.'
+            ) : ownedPreview !== null ? (
               <>
                 En tu patrimonio contará <span className="font-semibold text-slate-300">{formatMoney(ownedPreview)}</span> de esta cuenta.
               </>
@@ -420,7 +445,7 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
         </div>
       ) : (
         <button type="button" onClick={() => setShareOpen(true)} className="text-xs font-medium text-primary-300 hover:text-primary-200">
-          ¿La compartes con alguien? Indica tu parte
+          ¿La compartes con alguien o no es tuya? Indica tu parte
         </button>
       )}
 

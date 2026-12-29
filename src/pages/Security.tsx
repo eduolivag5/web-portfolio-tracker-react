@@ -1,12 +1,13 @@
-import { Cloud, KeyRound, Plus, ScanFace, ShieldCheck, ShieldAlert, Trash2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { Cloud, KeyRound, Plus, ScanFace, ShieldCheck, ShieldAlert, Smartphone, Trash2 } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
-import { passkeysApi } from '../api/endpoints'
-import type { Passkey } from '../api/types'
+import { devicesApi, passkeysApi } from '../api/endpoints'
+import type { Passkey, TrustedDeviceInfo } from '../api/types'
 import { Button, EmptyState, ErrorMessage, Field, FormActions, IconButton, LoadingRows, Modal, PageHeader, Section } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { inputClass } from '../lib/styles'
 import { confirmWithPasskey } from '../lib/stepUp'
+import { forgetTrustedDevice, loadTrustedDevice } from '../lib/trustedDevice'
 import { createPasskey, guessDeviceName, passkeysSupported } from '../lib/webauthn'
 
 /** Fecha y hora de un instante de la API (UTC) en hora local. */
@@ -100,6 +101,8 @@ export default function Security() {
         </p>
       </Section>
 
+      {enabled && <TrustedDevicesSection />}
+
       {adding && (
         <Modal title="Añadir passkey" onClose={() => setAdding(false)}>
           <AddPasskeyForm
@@ -127,6 +130,88 @@ export default function Security() {
         </Modal>
       )}
     </>
+  )
+}
+
+/**
+ * Navegadores recordados: en ellos basta la llave de acceso (Face ID) para entrar, sin la clave.
+ * Olvidar uno no necesita confirmacion: solo quita acceso.
+ */
+function TrustedDevicesSection() {
+  const devices = useApi(['trusted-devices'], () => devicesApi.list())
+  const [currentId, setCurrentId] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<number | null>(null)
+  const [error, setError] = useState<unknown>()
+
+  useEffect(() => {
+    void loadTrustedDevice().then((d) => setCurrentId(d?.deviceId ?? null))
+  }, [])
+
+  async function handleRemove(device: TrustedDeviceInfo) {
+    setRemoving(device.id)
+    setError(undefined)
+    try {
+      await devicesApi.remove(device.id)
+      if (device.deviceId === currentId) {
+        await forgetTrustedDevice()
+        setCurrentId(null)
+      }
+      devices.reload()
+    } catch (err) {
+      setError(err)
+    } finally {
+      setRemoving(null)
+    }
+  }
+
+  const list = devices.data ?? []
+
+  return (
+    <Section title="Dispositivos de confianza" subtitle={list.length > 0 ? String(list.length) : undefined}>
+      {devices.error ? (
+        <ErrorMessage error={devices.error} />
+      ) : devices.loading && !devices.data ? (
+        <LoadingRows rows={1} />
+      ) : list.length === 0 ? (
+        <EmptyState title="Ninguno" icon={Smartphone}>
+          Al iniciar sesión, marca «Recordar este dispositivo» y la próxima vez allí bastará con Face ID.
+        </EmptyState>
+      ) : (
+        <ul className="divide-y divide-white/[0.06]">
+          {list.map((d) => (
+            <li key={d.id} className="flex items-center gap-4 py-3.5">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white/[0.05]">
+                <Smartphone className="size-5 text-slate-300" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-2 truncate font-medium text-slate-100">
+                  {d.name}
+                  {d.deviceId === currentId && (
+                    <span className="rounded-full bg-primary-500/15 px-2 py-0.5 text-[10px] font-semibold text-primary-200">Este dispositivo</span>
+                  )}
+                </p>
+                <p className="text-xs text-slate-500">
+                  Hasta el {formatInstant(d.expiresAt)}
+                  {d.lastUsedAt ? ` · Último uso: ${formatInstant(d.lastUsedAt)}` : ''}
+                </p>
+              </div>
+              <IconButton
+                icon={Trash2}
+                label={`Olvidar ${d.name}`}
+                tone="danger"
+                disabled={removing === d.id}
+                onClick={() => void handleRemove(d)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      <ErrorMessage error={error} />
+      <p className="mt-6 text-xs text-slate-500">
+        En un dispositivo de confianza la clave se sustituye por una clave propia de ese navegador, que no se puede copiar a otro sitio: para entrar
+        siguen haciendo falta ese navegador y tu Face ID. Si pierdes el móvil, olvídalo aquí. Borrar los datos del navegador también lo olvida.
+      </p>
+    </Section>
   )
 }
 

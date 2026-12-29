@@ -69,9 +69,14 @@ export function ownedBalance(a: Pick<Account, 'currentBalance' | 'ownedBalance'>
   return a.ownedBalance ?? a.currentBalance
 }
 
-/** Si la cuenta solo es tuya en parte. */
+/** Si la cuenta solo es tuya en parte (las de otra persona, al 0 %, no cuentan aqui). */
 export function isPartlyOwned(a: Pick<Account, 'ownershipPercent'>): boolean {
-  return a.ownershipPercent != null && a.ownershipPercent < 100
+  return a.ownershipPercent != null && a.ownershipPercent > 0 && a.ownershipPercent < 100
+}
+
+/** Cuenta de otra persona (tu parte es 0 %): no suma en tu patrimonio, solo sirve para registrar sus traspasos. */
+export function isOthersAccount(a: Pick<Account, 'ownershipPercent'>): boolean {
+  return a.ownershipPercent === 0
 }
 
 /** Porcentaje en formato español: 40 → "40 %", 33.33 → "33,33 %". */

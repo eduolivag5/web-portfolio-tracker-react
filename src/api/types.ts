@@ -455,8 +455,25 @@ export interface PasskeyCreationOptions {
 
 /** Resultado de un paso del login: el token, o el reto que hay que firmar con una passkey. */
 export type LoginResponse =
-  | { status: 'AUTHENTICATED'; token: string; tokenType: string; expiresAt: string }
+  | {
+      status: 'AUTHENTICATED'
+      token: string
+      tokenType: string
+      expiresAt: string
+      /** Solo si se pidio recordar este navegador. */
+      trustedDevice?: { deviceId: string; expiresAt: string }
+    }
   | { status: 'PASSKEY_REQUIRED'; passkey: { flowToken: string; options: PasskeyRequestOptions } }
+
+/** Navegador recordado: en el basta la llave de acceso para entrar, hasta que caduca. */
+export interface TrustedDeviceInfo {
+  id: number
+  deviceId: string
+  name: string
+  createdAt: string
+  expiresAt: string
+  lastUsedAt: string | null
+}
 
 /** Confirmacion de una accion sensible: el token para la cabecera X-Step-Up, o el reto que hay que firmar antes. */
 export type StepUpResponse =

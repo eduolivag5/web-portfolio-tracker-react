@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, CircleAlert, Inbox, X, type LucideIcon } from 'lucide-react'
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, CircleAlert, Inbox, Plus, X, type LucideIcon } from 'lucide-react'
 import {
   createContext,
   useCallback,
@@ -11,7 +11,9 @@ import {
   type ButtonHTMLAttributes,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { ApiError } from '../api/client'
 
 // ---------- Botones ----------
@@ -69,27 +71,252 @@ export function IconButton({
 
 // ---------- Estructura ----------
 
+/** Alto de la barra fija de arriba (sin contar el area segura del movil). */
+const BAR_HEIGHT = 48
+/** Tamaño del titulo ya encogido en la barra, en px. */
+const COMPACT_TITLE_PX = { mobile: 16, desktop: 17 }
+
+/**
+ * Cabecera de pagina. Al bajar, el titulo grande sube con el contenido y se va encogiendo hasta quedarse pequeño
+ * en una barra arriba (en movil, ademas, se desplaza al centro, como en iOS). El fondo de la barra aparece poco a
+ * poco al final del recorrido. Tocar la barra vuelve arriba.
+ * Con `fab`, cuando los botones de la cabecera se van por arriba aparece un boton "+" flotante abajo a la derecha.
+ */
 export function PageHeader({
   eyebrow,
   title,
   description,
   actions,
+  fab,
 }: {
   eyebrow?: string
   title: string
   description?: ReactNode
   actions?: ReactNode
+  /** Accion principal de la pagina (p. ej. "Nuevo movimiento"), para el boton flotante. */
+  fab?: { label: string; onClick: () => void; disabled?: boolean }
 }) {
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const stickyRef = useRef<HTMLDivElement>(null)
+  const floatRef = useRef<HTMLDivElement>(null)
+  const barRef = useRef<HTMLDivElement>(null)
+  const headerRef = useRef<HTMLElement>(null)
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const [actionsHidden, setActionsHidden] = useState(false)
+
+  useCollapsingTitle({ titleRef, headerRef, stickyRef, floatRef, barRef }, title)
+
+  // Los botones de la cabecera (o la cabecera entera) ya no se ven porque se han quedado arriba
+  // (depende de si hay boton, no del objeto, que es nuevo en cada render)
+  const hasFab = fab !== undefined
+  useEffect(() => {
+    if (!hasFab) return
+    const target = actionsRef.current ?? headerRef.current
+    if (!target) return
+    const observer = new IntersectionObserver(
+      ([entry]) => setActionsHidden(!entry.isIntersecting && entry.boundingClientRect.top < BAR_HEIGHT),
+      { rootMargin: `-${BAR_HEIGHT}px 0px 0px 0px` },
+    )
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [hasFab])
+
   return (
-    <header className="mb-8 flex flex-wrap items-end justify-between gap-6">
+    <>
+      {/*
+        Titulo visible: va en una capa "sticky" de alto 0 justo encima de la cabecera, hija de la pagina. Asi sube con
+        el contenido de forma nativa (tambien en el rebote elastico de Safari) y se queda pegada arriba al llegar a la
+        barra; la posicion exacta la calcula useCollapsingTitle. Solo el encogido va ligado al scroll.
+      */}
+      <div ref={stickyRef} aria-hidden="true" className="pointer-events-none sticky top-0 z-[31] h-0">
+        <div
+          ref={floatRef}
+          onClick={scrollToTop}
+          className="collapsing-title-shrink absolute top-0 left-0 origin-top-left text-3xl font-semibold tracking-tight whitespace-nowrap text-white sm:text-4xl"
+          style={{ pointerEvents: 'none' }}
+        >
+          {title}
+        </div>
+      </div>
+    <header ref={headerRef} className="mb-8 flex flex-wrap items-end justify-between gap-6">
       <div>
         {eyebrow && <p className="mb-2 text-xs font-semibold tracking-[0.18em] text-primary-300 uppercase">{eyebrow}</p>}
-        <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">{title}</h1>
+        {/* Reserva el sitio y lo leen los lectores de pantalla; lo que se ve es la copia de la capa sticky, que es la que se anima */}
+        <h1 ref={titleRef} className="text-3xl font-semibold tracking-tight text-white opacity-0 sm:text-4xl">
+          {title}
+        </h1>
         {description && <p className="mt-3 max-w-xl text-sm text-slate-400">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && (
+        <div ref={actionsRef} className="flex flex-wrap items-center gap-2">
+          {actions}
+        </div>
+      )}
+      {fab && <FloatingAddButton {...fab} visible={actionsHidden} />}
+      {/* Fondo de la barra, en un portal: dentro de la pagina, su animacion de entrada (transform) haria que "fixed" no fuera respecto a la ventana */}
+      {createPortal(
+        <div
+          ref={barRef}
+          aria-hidden="true"
+          onClick={scrollToTop}
+          className="collapsing-bar fixed inset-x-0 top-0 z-30 border-b border-white/[0.07] bg-[#060912]/90 pt-[env(safe-area-inset-top)] opacity-0 backdrop-blur-xl lg:left-60"
+          style={{ boxSizing: 'content-box', height: BAR_HEIGHT, pointerEvents: 'none' }}
+        />,
+        document.body,
+      )}
     </header>
+    </>
   )
+}
+
+/**
+ * Boton "+" flotante abajo a la derecha (en movil, encima de la barra de navegacion). Entra subiendo y creciendo con un
+ * rebote suave (el "+" gira a la vez) y sale encogiendo, mas rapido. Ver index.css: .fab.
+ */
+function FloatingAddButton({ label, onClick, disabled, visible }: { label: string; onClick: () => void; disabled?: boolean; visible: boolean }) {
+  return createPortal(
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-hidden={!visible}
+      tabIndex={visible ? 0 : -1}
+      disabled={disabled}
+      onClick={onClick}
+      data-visible={visible}
+      className="fab fixed right-5 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 rounded-full sm:right-8 lg:right-10 lg:bottom-10"
+    >
+      <span className="fab-body grid size-14 place-items-center rounded-full bg-primary-400 text-slate-950 shadow-[0_10px_30px_-8px_rgba(0,0,0,0.6)]">
+        <Plus className="fab-icon size-6" strokeWidth={2.5} />
+      </span>
+    </button>,
+    document.body,
+  )
+}
+
+function scrollToTop() {
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+/** El navegador anima con el scroll por si mismo (animation-timeline), sin pasar por JavaScript en cada frame. */
+const scrollTimelineSupported = typeof CSS !== 'undefined' && CSS.supports?.('animation-timeline: scroll()')
+
+/** Posicion de un elemento respecto al documento, sin contar transformaciones (p. ej. la animacion de entrada). */
+function documentOffset(el: HTMLElement): { top: number; left: number } {
+  let top = 0
+  let left = 0
+  for (let node: HTMLElement | null = el; node; node = node.offsetParent as HTMLElement | null) {
+    top += node.offsetTop
+    left += node.offsetLeft
+  }
+  return { top, left }
+}
+
+interface CollapsingTitleRefs {
+  /** Titulo real (invisible): marca donde va el titulo con la pagina arriba. */
+  titleRef: RefObject<HTMLHeadingElement | null>
+  headerRef: RefObject<HTMLElement | null>
+  /** Capa sticky de alto 0 justo antes de la cabecera. */
+  stickyRef: RefObject<HTMLDivElement | null>
+  /** Titulo visible, dentro de la capa sticky. */
+  floatRef: RefObject<HTMLDivElement | null>
+  barRef: RefObject<HTMLDivElement | null>
+}
+
+/**
+ * Titulo que se encoge al bajar.
+ * - Vertical: nativo. El titulo visible esta dentro de una capa sticky colocada para que se pegue justo cuando el
+ *   titulo llega a la barra; hasta entonces sube con el contenido (y rebota con el en Safari).
+ * - Encogido y centrado: animacion ligada al scroll (index.css: .collapsing-title-shrink), que el navegador hace
+ *   en el mismo hilo del scroll. Aqui solo se miden posiciones (al cargar y al cambiar el tamaño) y se pasan como
+ *   variables. Sin ese soporte (navegadores antiguos), el encogido se calcula con JavaScript en cada frame.
+ */
+function useCollapsingTitle({ titleRef, headerRef, stickyRef, floatRef, barRef }: CollapsingTitleRefs, title: string) {
+  useLayoutEffect(() => {
+    const heading = titleRef.current
+    const header = headerRef.current
+    const sticky = stickyRef.current
+    const float = floatRef.current
+    const bar = barRef.current
+    if (!heading || !header || !sticky || !float || !bar) return
+    const desktop = window.matchMedia('(min-width: 1024px)')
+    let range = 1
+    let shiftX = 0
+    let scale = 1
+    let frame = 0
+    let compact: boolean | null = null
+
+    function measure() {
+      const headerPos = documentOffset(header!)
+      const rest = documentOffset(heading!)
+      // Sitio del titulo dentro de la capa sticky (que empieza donde la cabecera)
+      const offsetTop = rest.top - headerPos.top
+      const offsetLeft = rest.left - headerPos.left
+      const safeTop = bar!.clientHeight - BAR_HEIGHT
+      scale = (desktop.matches ? COMPACT_TITLE_PX.desktop : COMPACT_TITLE_PX.mobile) / parseFloat(getComputedStyle(heading!).fontSize)
+      const width = float!.offsetWidth
+      const height = float!.offsetHeight
+      // Ya encogido: centrado en vertical en la barra; en movil tambien en horizontal
+      const targetTop = safeTop + (BAR_HEIGHT - height * scale) / 2
+      const targetLeft = desktop.matches ? rest.left : (window.innerWidth - width * scale) / 2
+      range = Math.max(1, rest.top - targetTop)
+      shiftX = targetLeft - rest.left
+
+      float!.style.top = `${offsetTop}px`
+      float!.style.left = `${offsetLeft}px`
+      // Se pega cuando el titulo llega a su sitio en la barra
+      sticky!.style.top = `${targetTop - offsetTop}px`
+      float!.style.setProperty('--title-shift-x', `${shiftX}px`)
+      float!.style.setProperty('--title-scale', String(scale))
+      float!.style.setProperty('--title-range', `${range}px`)
+      bar!.style.setProperty('--title-range', `${range}px`)
+    }
+
+    // Sin soporte de animaciones ligadas al scroll: el mismo encogido, calculado en cada frame
+    function applyFrame() {
+      frame = 0
+      const progress = Math.min(1, Math.max(0, window.scrollY / range))
+      const eased = progress * progress * (3 - 2 * progress)
+      float!.style.transform = `translate3d(${shiftX * eased}px, 0, 0) scale(${1 + (scale - 1) * eased})`
+      bar!.style.opacity = String(Math.min(1, Math.max(0, (progress - 0.4) / 0.6)))
+    }
+
+    // Al hacer scroll solo se activa el clic (volver arriba) cuando el titulo ya esta en la barra
+    function onScroll() {
+      if (!scrollTimelineSupported && !frame) frame = requestAnimationFrame(applyFrame)
+      const nowCompact = window.scrollY >= range
+      if (nowCompact !== compact) {
+        compact = nowCompact
+        const pointer = nowCompact ? 'auto' : 'none'
+        bar!.style.pointerEvents = pointer
+        float!.style.pointerEvents = pointer
+        float!.style.cursor = nowCompact ? 'pointer' : ''
+      }
+    }
+
+    function refresh() {
+      measure()
+      if (!scrollTimelineSupported) applyFrame()
+      compact = null
+      onScroll()
+    }
+
+    refresh()
+    // Las fuentes web pueden cambiar el ancho del titulo al terminar de cargar
+    void document.fonts?.ready.then(refresh)
+    const resize = new ResizeObserver(refresh)
+    resize.observe(heading)
+    resize.observe(header)
+    resize.observe(document.documentElement)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    desktop.addEventListener('change', refresh)
+    return () => {
+      cancelAnimationFrame(frame)
+      resize.disconnect()
+      window.removeEventListener('scroll', onScroll)
+      desktop.removeEventListener('change', refresh)
+    }
+  }, [titleRef, headerRef, stickyRef, floatRef, barRef, title])
 }
 
 /** Bloque de contenido sin caja: titulo pequeño en versalitas sobre una linea fina. */

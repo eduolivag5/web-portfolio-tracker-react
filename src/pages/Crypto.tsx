@@ -117,6 +117,7 @@ export default function Crypto() {
       <PageHeader
         eyebrow="Inversiones"
         title="Cripto"
+        fab={hasActivity ? { label: 'Nueva operación', onClick: () => setOperation({ picking: true, operating: null }) } : undefined}
         actions={
           <>
             {hasActivity && <Segmented<Fiat> value={currency} onChange={changeCurrency} options={fiatOptions} />}

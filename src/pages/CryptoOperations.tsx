@@ -121,6 +121,7 @@ export default function CryptoOperations() {
       <PageHeader
         eyebrow="Inversiones"
         title="Operaciones"
+        fab={{ label: 'Nueva operación', onClick: newOperation }}
         actions={
           <Button icon={Plus} onClick={newOperation}>
             Nueva operación

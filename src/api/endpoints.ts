@@ -28,6 +28,7 @@ import type {
   Passkey,
   PasskeyCreationOptions,
   StepUpResponse,
+  TrustedDeviceInfo,
   NetWorthEvolution,
   Transaction,
   TransactionFilters,
@@ -39,8 +40,18 @@ export const authApi = {
   /** Primer paso: si hay passkeys registradas devuelve PASSKEY_REQUIRED y el reto para el segundo. */
   login: (password: string) => api.post<LoginResponse>(LOGIN_PATH, { password }),
   /** Segundo paso: la respuesta firmada con la passkey (Face ID...). */
-  loginWithPasskey: (flowToken: string, credential: object) =>
-    api.post<LoginResponse>(`${LOGIN_PATH}/passkey`, { flowToken, credential }),
+  loginWithPasskey: (flowToken: string, credential: object, device?: { name: string; publicKey: string }) =>
+    api.post<LoginResponse>(`${LOGIN_PATH}/passkey`, { flowToken, credential, device }),
+  /** Desde un dispositivo de confianza, sin clave: el reto que firman el navegador y la passkey. */
+  deviceOptions: (deviceId: string) => api.post<LoginResponse>(`${LOGIN_PATH}/device/options`, { deviceId }),
+  loginWithDevice: (flowToken: string, signature: string, credential: object) =>
+    api.post<LoginResponse>(`${LOGIN_PATH}/device`, { flowToken, signature, credential }),
+}
+
+/** Navegadores recordados (en ellos basta la llave de acceso). */
+export const devicesApi = {
+  list: () => api.get<TrustedDeviceInfo[]>('/api/auth/devices'),
+  remove: (id: number) => api.delete(`/api/auth/devices/${id}`),
 }
 
 /** Cabecera con la confirmacion reciente (step-up) que exigen las acciones sensibles. */

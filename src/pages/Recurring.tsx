@@ -112,6 +112,7 @@ export default function Recurring() {
       <PageHeader
         eyebrow="Movimientos"
         title="Recurrentes"
+        fab={{ label: 'Nuevo recurrente', onClick: () => setEditing('new') }}
         description="Lo que se repite: se apunta solo en cada fecha."
         actions={
           <Button icon={Plus} onClick={() => setEditing('new')}>

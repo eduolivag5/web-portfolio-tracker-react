@@ -85,6 +85,7 @@ export default function Categories() {
       <PageHeader
         eyebrow={formatMonth(month)}
         title="Categorías"
+        fab={{ label: 'Nueva categoría', onClick: () => setEditing('new') }}
         actions={
           <>
             <div className="flex items-center gap-1 rounded-full bg-white/[0.04] p-1 ring-1 ring-white/[0.07]">

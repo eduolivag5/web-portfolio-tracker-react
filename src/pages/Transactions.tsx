@@ -117,6 +117,7 @@ export default function Transactions() {
       <PageHeader
         eyebrow="Ingresos y gastos"
         title="Movimientos"
+        fab={{ label: 'Nuevo movimiento', onClick: () => setEditing('new') }}
         actions={
           <>
             <div className="flex items-center gap-1 rounded-full bg-white/[0.04] p-1 ring-1 ring-white/[0.07]">

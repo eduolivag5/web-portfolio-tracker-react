@@ -16,7 +16,7 @@ function fromBase64Url(value: string): ArrayBuffer {
   return bytes.buffer
 }
 
-function toBase64Url(buffer: ArrayBuffer): string {
+export function toBase64Url(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer)
   let binary = ''
   for (const byte of bytes) binary += String.fromCharCode(byte)
