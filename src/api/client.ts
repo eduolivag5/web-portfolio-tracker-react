@@ -33,9 +33,11 @@ function buildUrl(path: string, query?: Query): string {
 /** Ruta del login (y de su segundo paso, /passkey): no llevan token, y su 401 significa credenciales incorrectas. */
 export const LOGIN_PATH = '/api/auth/login'
 
-async function request<T>(method: string, path: string, options: { query?: Query; body?: unknown } = {}): Promise<T> {
+type RequestHeaders = Record<string, string>
+
+async function request<T>(method: string, path: string, options: { query?: Query; body?: unknown; headers?: RequestHeaders } = {}): Promise<T> {
   const isLogin = path.startsWith(LOGIN_PATH)
-  const headers: Record<string, string> = {}
+  const headers: RequestHeaders = { ...options.headers }
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
   const token = getToken()
   if (token && !isLogin) headers.Authorization = `Bearer ${token}`
@@ -76,7 +78,7 @@ async function request<T>(method: string, path: string, options: { query?: Query
 
 export const api = {
   get: <T>(path: string, query?: Query) => request<T>('GET', path, { query }),
-  post: <T>(path: string, body?: unknown) => request<T>('POST', path, { body }),
+  post: <T>(path: string, body?: unknown, headers?: RequestHeaders) => request<T>('POST', path, { body, headers }),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, { body }),
-  delete: (path: string) => request<void>('DELETE', path),
+  delete: (path: string, headers?: RequestHeaders) => request<void>('DELETE', path, { headers }),
 }

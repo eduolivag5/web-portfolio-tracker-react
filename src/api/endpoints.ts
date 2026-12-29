@@ -18,6 +18,7 @@ import type {
   NetWorth,
   Passkey,
   PasskeyCreationOptions,
+  StepUpResponse,
   NetWorthEvolution,
   Transaction,
   TransactionFilters,
@@ -33,13 +34,27 @@ export const authApi = {
     api.post<LoginResponse>(`${LOGIN_PATH}/passkey`, { flowToken, credential }),
 }
 
+/** Cabecera con la confirmacion reciente (step-up) que exigen las acciones sensibles. */
+const stepUpHeader = (stepUpToken?: string) => (stepUpToken ? { 'X-Step-Up': stepUpToken } : undefined)
+
 export const passkeysApi = {
   list: () => api.get<Passkey[]>('/api/auth/passkeys'),
-  registrationOptions: () =>
-    api.post<{ flowToken: string; options: PasskeyCreationOptions }>('/api/auth/passkeys/registration-options'),
+  /** Si ya hay passkeys, exige confirmar antes con una (ver stepUpApi). */
+  registrationOptions: (stepUpToken?: string) =>
+    api.post<{ flowToken: string; options: PasskeyCreationOptions }>(
+      '/api/auth/passkeys/registration-options',
+      undefined,
+      stepUpHeader(stepUpToken),
+    ),
   register: (flowToken: string, name: string, credential: object) =>
     api.post<Passkey>('/api/auth/passkeys', { flowToken, name, credential }),
-  remove: (id: number) => api.delete(`/api/auth/passkeys/${id}`),
+  remove: (id: number, stepUpToken: string) => api.delete(`/api/auth/passkeys/${id}`, stepUpHeader(stepUpToken)),
+}
+
+/** Confirmar con una passkey una accion sensible (anadir o eliminar passkeys). */
+export const stepUpApi = {
+  options: () => api.post<StepUpResponse>('/api/auth/step-up/options'),
+  verify: (flowToken: string, credential: object) => api.post<StepUpResponse>('/api/auth/step-up', { flowToken, credential }),
 }
 
 export const accountsApi = {

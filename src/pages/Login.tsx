@@ -5,7 +5,7 @@ import { authApi } from '../api/endpoints'
 import type { LoginResponse, PasskeyRequestOptions } from '../api/types'
 import { AppLogo } from '../components/AppLogo'
 import { Button, ErrorMessage, Field } from '../components/ui'
-import { setSession } from '../lib/auth'
+import { getLogoutReason, IDLE_LIMIT_MINUTES, setSession } from '../lib/auth'
 import { inputClass } from '../lib/styles'
 import { getPasskeyAssertion, passkeysSupported } from '../lib/webauthn'
 
@@ -33,6 +33,7 @@ export default function Login() {
   const [passkeyStep, setPasskeyStep] = useState<PasskeyStep | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const [logoutReason] = useState(getLogoutReason)
 
   function finish(response: LoginResponse) {
     if (response.status === 'AUTHENTICATED') {
@@ -106,7 +107,7 @@ export default function Login() {
             <ErrorMessage error={error} />
 
             <Button icon={ScanFace} onClick={handlePasskey} disabled={submitting} className="w-full">
-              {submitting ? 'Verificando…' : 'Verificar con Face ID'}
+              {submitting ? 'Verificando…' : 'Usar llave de acceso'}
             </Button>
             <Button variant="ghost" icon={ArrowLeft} onClick={backToPassword} disabled={submitting} className="w-full">
               Volver
@@ -118,6 +119,13 @@ export default function Login() {
             className="space-y-5 rounded-2xl bg-white/[0.03] p-6 ring-1 ring-white/[0.07] backdrop-blur-xl"
           >
             {/* Sin usuario: este campo oculto solo sirve para que el llavero (iCloud, gestores) guarde y rellene la clave */}
+            {logoutReason && !error && (
+              <p className="rounded-xl bg-white/[0.04] px-3.5 py-2.5 text-sm text-slate-300 ring-1 ring-white/[0.06]">
+                {logoutReason === 'idle'
+                  ? `Se cerró la sesión tras ${IDLE_LIMIT_MINUTES} minutos sin uso.`
+                  : 'La sesión ha caducado. Vuelve a iniciar sesión.'}
+              </p>
+            )}
             <input type="text" name="username" autoComplete="username" value="Mis finanzas" readOnly tabIndex={-1} aria-hidden="true" className="sr-only" />
             <Field label="Clave">
               <input

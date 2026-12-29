@@ -316,6 +316,11 @@ export type LoginResponse =
   | { status: 'AUTHENTICATED'; token: string; tokenType: string; expiresAt: string }
   | { status: 'PASSKEY_REQUIRED'; passkey: { flowToken: string; options: PasskeyRequestOptions } }
 
+/** Confirmacion de una accion sensible: el token para la cabecera X-Step-Up, o el reto que hay que firmar antes. */
+export type StepUpResponse =
+  | { status: 'GRANTED'; stepUpToken: string }
+  | { status: 'PASSKEY_REQUIRED'; passkey: { flowToken: string; options: PasskeyRequestOptions } }
+
 export interface Passkey {
   id: number
   name: string

@@ -1,10 +1,12 @@
 import { Cloud, KeyRound, Plus, ScanFace, ShieldCheck, ShieldAlert, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { ApiError } from '../api/client'
 import { passkeysApi } from '../api/endpoints'
 import type { Passkey } from '../api/types'
 import { Button, EmptyState, ErrorMessage, Field, FormActions, IconButton, LoadingRows, Modal, PageHeader, Section } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { inputClass } from '../lib/styles'
+import { confirmWithPasskey } from '../lib/stepUp'
 import { createPasskey, guessDeviceName, passkeysSupported } from '../lib/webauthn'
 
 /** Fecha y hora de un instante de la API (UTC) en hora local. */
@@ -16,26 +18,11 @@ function formatInstant(iso: string): string {
 export default function Security() {
   const passkeys = useApi(['passkeys'], () => passkeysApi.list())
   const [adding, setAdding] = useState(false)
-  const [actionError, setActionError] = useState<unknown>()
+  const [deleting, setDeleting] = useState<Passkey | null>(null)
 
   const list = passkeys.data ?? []
   const enabled = list.length > 0
   const supported = passkeysSupported()
-
-  async function handleDelete(passkey: Passkey) {
-    const last = list.length === 1
-    const message = last
-      ? `¿Eliminar "${passkey.name}"? Es tu única passkey: el login volverá a pedir solo la contraseña.`
-      : `¿Eliminar la passkey "${passkey.name}"?`
-    if (!confirm(message)) return
-    try {
-      setActionError(undefined)
-      await passkeysApi.remove(passkey.id)
-      passkeys.reload()
-    } catch (err) {
-      setActionError(err)
-    }
-  }
 
   return (
     <>
@@ -73,11 +60,6 @@ export default function Security() {
       )}
 
       <Section title="Passkeys" subtitle={enabled ? `${list.length} registrada${list.length === 1 ? '' : 's'}` : undefined}>
-        {actionError !== undefined && (
-          <div className="mb-4">
-            <ErrorMessage error={actionError} />
-          </div>
-        )}
         {passkeys.error ? (
           <ErrorMessage error={passkeys.error} />
         ) : passkeys.loading && !passkeys.data ? (
@@ -107,7 +89,7 @@ export default function Security() {
                     {p.lastUsedAt ? ` · Último uso: ${formatInstant(p.lastUsedAt)}` : ' · Sin usar todavía'}
                   </p>
                 </div>
-                <IconButton icon={Trash2} label={`Eliminar ${p.name}`} tone="danger" onClick={() => handleDelete(p)} />
+                <IconButton icon={Trash2} label={`Eliminar ${p.name}`} tone="danger" onClick={() => setDeleting(p)} />
               </li>
             ))}
           </ul>
@@ -121,9 +103,24 @@ export default function Security() {
       {adding && (
         <Modal title="Añadir passkey" onClose={() => setAdding(false)}>
           <AddPasskeyForm
+            needsConfirmation={enabled}
             onCancel={() => setAdding(false)}
             onSaved={() => {
               setAdding(false)
+              passkeys.reload()
+            }}
+          />
+        </Modal>
+      )}
+
+      {deleting && (
+        <Modal title="Eliminar passkey" onClose={() => setDeleting(null)}>
+          <DeletePasskeyDialog
+            passkey={deleting}
+            last={list.length === 1}
+            onCancel={() => setDeleting(null)}
+            onDeleted={() => {
+              setDeleting(null)
               passkeys.reload()
             }}
           />
@@ -133,25 +130,104 @@ export default function Security() {
   )
 }
 
-function AddPasskeyForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
+/** Eliminar exige confirmar en ese momento con una llave: con la sesion abierta no basta. */
+function DeletePasskeyDialog({ passkey, last, onCancel, onDeleted }: { passkey: Passkey; last: boolean; onCancel: () => void; onDeleted: () => void }) {
+  const [working, setWorking] = useState(false)
+  const [error, setError] = useState<unknown>()
+
+  // Se lanza al pulsar el boton: Safari solo pide Face ID tras una accion del usuario
+  async function handleConfirm() {
+    setWorking(true)
+    setError(undefined)
+    try {
+      const stepUpToken = await confirmWithPasskey()
+      await passkeysApi.remove(passkey.id, stepUpToken)
+      onDeleted()
+    } catch (err) {
+      setError(err)
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <p className="text-sm text-slate-300">
+        {last
+          ? <>¿Eliminar «{passkey.name}»? Es tu única passkey: el inicio de sesión volverá a pedir solo la contraseña.</>
+          : <>¿Eliminar la passkey «{passkey.name}»?</>}
+      </p>
+      <p className="text-sm text-slate-400">Para eliminarla, confirma que eres tú con tu llave de acceso.</p>
+      <ErrorMessage error={error} />
+      <div className="flex justify-end gap-2 pt-2">
+        <Button variant="ghost" onClick={onCancel} disabled={working}>
+          Cancelar
+        </Button>
+        <Button variant="danger" icon={Trash2} onClick={handleConfirm} disabled={working}>
+          {working ? 'Verificando…' : 'Confirmar y eliminar'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Alta de una passkey. Si ya hay alguna, antes hay que confirmar con una de ellas (paso aparte: Safari
+ * solo muestra Face ID tras un clic, y cada llamada a la passkey gasta ese clic).
+ */
+function AddPasskeyForm({ needsConfirmation, onCancel, onSaved }: { needsConfirmation: boolean; onCancel: () => void; onSaved: () => void }) {
   const [name, setName] = useState(guessDeviceName())
+  const [stepUpToken, setStepUpToken] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<unknown>()
+
+  async function handleConfirm() {
+    setSaving(true)
+    setError(undefined)
+    try {
+      setStepUpToken(await confirmWithPasskey())
+    } catch (err) {
+      setError(err)
+    } finally {
+      setSaving(false)
+    }
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setSaving(true)
     setError(undefined)
     try {
-      const { flowToken, options } = await passkeysApi.registrationOptions()
+      const { flowToken, options } = await passkeysApi.registrationOptions(stepUpToken ?? undefined)
       const credential = await createPasskey(options)
       await passkeysApi.register(flowToken, name.trim(), credential)
       onSaved()
     } catch (err) {
       setError(err)
+      // Confirmacion caducada o ya usada: hay que volver a confirmar con la llave
+      if (err instanceof ApiError && err.status === 403) setStepUpToken(null)
     } finally {
       setSaving(false)
     }
+  }
+
+  if (needsConfirmation && !stepUpToken) {
+    return (
+      <div className="space-y-5">
+        <p className="text-sm text-slate-300">
+          Para añadir otra passkey, primero confirma que eres tú con una de las llaves de acceso que ya tienes.
+        </p>
+        <ErrorMessage error={error} />
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="ghost" onClick={onCancel} disabled={saving}>
+            Cancelar
+          </Button>
+          <Button icon={ScanFace} onClick={handleConfirm} disabled={saving}>
+            {saving ? 'Verificando…' : 'Usar llave de acceso'}
+          </Button>
+        </div>
+      </div>
+    )
   }
 
   return (
