@@ -1,0 +1,32 @@
+import { logoForeground, type MerchantLogo } from '../lib/merchants'
+
+/** Circulo con el logo de una marca (o sus iniciales) sobre su color. */
+export function MerchantAvatar({
+  logo,
+  className = 'size-10',
+  textClassName,
+}: {
+  logo: MerchantLogo
+  className?: string
+  /** Tamaño de las iniciales (en circulos pequeños hay que bajarlo). */
+  textClassName?: string
+}) {
+  const fg = logoForeground(logo)
+  return (
+    <span
+      className={`grid shrink-0 place-items-center overflow-hidden rounded-full ring-1 ring-white/10 ${className}`}
+      style={{ backgroundColor: logo.bg, color: fg }}
+      title={logo.name}
+    >
+      {logo.path ? (
+        <svg viewBox="0 0 24 24" className="size-[52%]" fill="currentColor" role="img" aria-label={logo.name}>
+          <path d={logo.path} />
+        </svg>
+      ) : (
+        <span aria-label={logo.name} className={`font-bold tracking-tight ${textClassName ?? ((logo.text?.length ?? 1) > 2 ? 'text-[9px]' : 'text-sm')}`}>
+          {logo.text}
+        </span>
+      )}
+    </span>
+  )
+}

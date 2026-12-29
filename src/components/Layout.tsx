@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Bitcoin, LayoutDashboard, LogOut, ShieldCheck, Tags, Wallet } from 'lucide-react'
+import { ArrowLeftRight, Bitcoin, LayoutDashboard, LogOut, ShieldCheck, Wallet } from 'lucide-react'
 import { useLayoutEffect } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { clearSession } from '../lib/auth'
@@ -9,8 +9,10 @@ const links = [
   { to: '/movimientos', label: 'Movimientos', icon: ArrowLeftRight },
   { to: '/cuentas', label: 'Cuentas', icon: Wallet },
   { to: '/cripto', label: 'Cripto', icon: Bitcoin },
-  { to: '/categorias', label: 'Categorías', icon: Tags },
 ]
+
+/** Paginas que no estan en el menu y cuelgan de Movimientos: con ellas abiertas, se marca Movimientos. */
+const underTransactions = ['/recurrentes', '/categorias']
 
 export default function Layout() {
   const { pathname } = useLocation()
@@ -39,18 +41,21 @@ export default function Layout() {
                 key={to}
                 to={to}
                 end={to === '/'}
-                className={({ isActive }) =>
+                className={({ isActive: active }) =>
                   `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm whitespace-nowrap transition-colors ${
-                    isActive ? 'bg-white/[0.06] font-semibold text-white' : 'font-medium text-slate-400 hover:text-slate-100'
+                    active || (to === '/movimientos' && underTransactions.some((p) => pathname.startsWith(p))) ? 'bg-white/[0.06] font-semibold text-white' : 'font-medium text-slate-400 hover:text-slate-100'
                   }`
                 }
               >
-                {({ isActive }) => (
+                {({ isActive: active }) => {
+                  const isActive = active || (to === '/movimientos' && underTransactions.some((p) => pathname.startsWith(p)))
+                  return (
                   <>
                     <Icon className={`size-[18px] ${isActive ? 'text-primary-300' : 'text-slate-500 group-hover:text-slate-300'}`} strokeWidth={isActive ? 2.25 : 2} />
                     {label}
                   </>
-                )}
+                  )
+                }}
               </NavLink>
             ))}
           </nav>
@@ -95,17 +100,20 @@ export default function Layout() {
   )
 }
 
-/** Navegacion inferior en movil: los mismos cinco menus; el de Resumen lleva el logo de la web. */
+/** Navegacion inferior en movil: los mismos menus que en PC; el de Resumen lleva el logo de la web. */
 function MobileNav() {
+  const { pathname } = useLocation()
   return (
     <nav
       aria-label="Navegación principal"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-[#060912]/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-5 px-2">
+      <div className="mx-auto grid max-w-lg px-2" style={{ gridTemplateColumns: `repeat(${links.length}, minmax(0, 1fr))` }}>
         {links.map(({ to, label, icon: Icon }) => (
           <NavLink key={to} to={to} end={to === '/'} className="group flex flex-col items-center gap-1 pt-2.5 pb-2 text-[10.5px] font-medium">
-            {({ isActive }) => (
+            {({ isActive: active }) => {
+              const isActive = active || (to === '/movimientos' && underTransactions.some((p) => pathname.startsWith(p)))
+              return (
               <>
                 <span
                   className={`grid h-8 w-14 place-items-center rounded-full transition-colors duration-300 ${isActive ? 'bg-primary-500/15' : 'group-active:bg-white/[0.06]'}`}
@@ -118,7 +126,8 @@ function MobileNav() {
                 </span>
                 <span className={`transition-colors duration-300 ${isActive ? 'font-semibold text-white' : 'text-slate-500'}`}>{label}</span>
               </>
-            )}
+              )
+            }}
           </NavLink>
         ))}
       </div>

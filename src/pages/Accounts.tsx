@@ -16,8 +16,11 @@ import {
   depositInterest,
   formatDate,
   formatMoney,
+  formatPercent,
   frequencyLabels,
+  isPartlyOwned,
   optionalRateAccountTypes,
+  ownedBalance,
   ratedAccountTypes,
   today,
 } from '../lib/format'
@@ -47,15 +50,15 @@ export default function Accounts() {
     }
   }
 
-  // De mayor a menor saldo (en deudas, la mayor deuda primero)
-  const list = [...(accounts.data ?? [])].sort((a, b) => b.currentBalance - a.currentBalance)
+  // De mayor a menor saldo tuyo (en deudas, la mayor deuda primero). En las compartidas cuenta solo tu parte
+  const list = [...(accounts.data ?? [])].sort((a, b) => ownedBalance(b) - ownedBalance(a))
   const assets = list.filter((a) => a.active && !a.liability)
   const debts = list.filter((a) => a.active && a.liability)
   // Color de cada cuenta: el de su banco (en tonos distintos si hay varias del mismo) o uno de la paleta
   const colors = accountBrandColors(list)
   const inactive = list.filter((a) => !a.active)
-  const assetsTotal = assets.reduce((sum, a) => sum + a.currentBalance, 0)
-  const debtsTotal = debts.reduce((sum, a) => sum + a.currentBalance, 0)
+  const assetsTotal = assets.reduce((sum, a) => sum + ownedBalance(a), 0)
+  const debtsTotal = debts.reduce((sum, a) => sum + ownedBalance(a), 0)
   // Indicadores: hueco mientras cargan las cuentas; '—' si fallan
   const kpi = (value: string) => (accounts.data ? value : accounts.error ? '—' : undefined)
 
@@ -107,7 +110,7 @@ export default function Accounts() {
           {assets.length > 0 && assetsTotal > 0 && (
             <Section title="Reparto del saldo">
               <AllocationBar
-                items={assets.filter((a) => a.currentBalance > 0).map((a) => ({ key: String(a.id), name: a.name, value: a.currentBalance, color: colors.get(a.id) ?? '#8fb4ff' }))}
+                items={assets.filter((a) => ownedBalance(a) > 0).map((a) => ({ key: String(a.id), name: a.name, value: ownedBalance(a), color: colors.get(a.id) ?? '#8fb4ff' }))}
               />
             </Section>
           )}
@@ -189,7 +192,7 @@ function AccountTable({
     <ul>
       {accounts.map((a) => {
         const color = colors.get(a.id) ?? '#8fb4ff'
-        const share = total ? (a.currentBalance / total) * 100 : null
+        const share = total ? (ownedBalance(a) / total) * 100 : null
         return (
           <li key={a.id} className="-mx-3">
             {/* Movil: deslizar a la izquierda para registrar saldo, editar o borrar (y tocar la fila para editar) */}
@@ -224,10 +227,18 @@ function AccountTable({
                 </>
               )}
             </div>
-            <span className="text-right text-sm font-semibold text-white tabular-nums">
-              {a.liability && '−'}
-              {formatMoney(a.currentBalance, a.currency)}
-            </span>
+            <div className="text-right">
+              <p className="text-sm font-semibold text-white tabular-nums">
+                {a.liability && '−'}
+                {formatMoney(ownedBalance(a), a.currency)}
+              </p>
+              {/* Compartida: se ve tu parte y, debajo, de cuanto es */}
+              {isPartlyOwned(a) && (
+                <p className="text-xs whitespace-nowrap text-slate-500 tabular-nums">
+                  {formatPercent(a.ownershipPercent!)} de {formatMoney(a.currentBalance, a.currency)}
+                </p>
+              )}
+            </div>
             <div className="flex justify-end gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:hidden">
               <IconButton icon={History} label="Registrar saldo" onClick={() => onRecord(a)} />
               <IconButton icon={Pencil} label="Editar" onClick={() => onEdit(a)} />
@@ -271,6 +282,9 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
   const [openingDate, setOpeningDate] = useState(account?.openingDate ?? today())
   const [maturityDate, setMaturityDate] = useState(account?.maturityDate ?? '')
   const [frequency, setFrequency] = useState<Frequency | ''>(account?.interestFrequency ?? '')
+  const [ownership, setOwnership] = useState(account?.ownershipPercent ?? 100)
+  // En las compartidas se pide siempre; en el resto, solo si se indica que la cuenta no es solo tuya
+  const [shareOpen, setShareOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<unknown>()
 
@@ -283,6 +297,9 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
   const balanceNumber = Number(balance.replace(',', '.'))
   // Si la cuenta ya tenia otra frecuencia (semanal...), se mantiene en el desplegable
   const frequencies = frequency && !depositFrequencies.includes(frequency) ? [...depositFrequencies, frequency] : depositFrequencies
+  const showOwnership = type === 'SHARED' || shareOpen || ownership < 100
+  const ownershipNumber = showOwnership ? ownership : 100
+  const ownedPreview = ownershipNumber < 100 && balanceNumber ? (balanceNumber * ownershipNumber) / 100 : null
   const interestPreview =
     isDeposit && rateNumber > 0 && balanceNumber > 0 && openingDate && maturityDate > openingDate
       ? depositInterest(account?.initialAmount ?? balanceNumber, rateNumber, openingDate, maturityDate)
@@ -302,6 +319,7 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
       active,
       annualInterestRate: showRate ? (rate.trim() ? Number(rate.replace(',', '.')) : needsRate ? 0 : null) : (account?.annualInterestRate ?? null),
       ...(isDeposit && { openingDate: openingDate || null, maturityDate: maturityDate || null, interestFrequency: frequency || null }),
+      ownershipPercent: ownershipNumber,
     }
     try {
       if (account) await accountsApi.update(account.id, data)
@@ -358,6 +376,53 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
           </Field>
         )}
       </div>
+
+      {showOwnership ? (
+        <div className="space-y-3 rounded-2xl p-4 ring-1 ring-white/[0.08]">
+          <div className="flex items-baseline justify-between">
+            <span className="text-[11px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Tu parte</span>
+            <span className="text-lg font-semibold text-white tabular-nums">{formatPercent(ownership)}</span>
+          </div>
+          <input
+            type="range"
+            aria-label="Tu parte de la cuenta, en porcentaje"
+            min={1}
+            max={100}
+            step={1}
+            value={ownership}
+            onChange={(e) => setOwnership(Number(e.target.value))}
+            className="h-6 w-full cursor-pointer accent-primary-400"
+          />
+          {/* Atajos para los repartos habituales */}
+          <div className="flex flex-wrap gap-1.5">
+            {[25, 50, 75, 100].map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setOwnership(p)}
+                className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+                  ownership === p ? 'bg-primary-400/12 text-primary-200 ring-1 ring-primary-400/50' : 'text-slate-400 ring-1 ring-white/[0.08] hover:text-slate-200'
+                }`}
+              >
+                {p} %
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-slate-500">
+            {ownedPreview !== null ? (
+              <>
+                En tu patrimonio contará <span className="font-semibold text-slate-300">{formatMoney(ownedPreview)}</span> de esta cuenta.
+              </>
+            ) : (
+              'Al 100 %, todo el saldo suma en tu patrimonio.'
+            )}
+          </p>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setShareOpen(true)} className="text-xs font-medium text-primary-300 hover:text-primary-200">
+          ¿La compartes con alguien? Indica tu parte
+        </button>
+      )}
 
       {isDeposit && (
         <div className="space-y-4 rounded-2xl p-4 ring-1 ring-white/[0.08]">

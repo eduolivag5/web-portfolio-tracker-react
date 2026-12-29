@@ -9,7 +9,7 @@ import TransactionList from '../components/TransactionList'
 import { BigNumber, Button, Delta, EmptyState, ErrorMessage, IconButton, Kpi, KpiStrip, Loading, LoadingRows, Modal, PageHeader, Section } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { clearSession } from '../lib/auth'
-import { accountTypeLabels, currentMonth, formatMoney, formatMonth, formatMonthShort, monthRange, shiftMonth } from '../lib/format'
+import { accountTypeLabels, currentMonth, formatMoney, formatPercent, isPartlyOwned, ownedBalance, formatMonth, formatMonthShort, monthRange, shiftMonth } from '../lib/format'
 import { categoryColor, chartColors } from '../lib/theme'
 import TransactionForm from './TransactionForm'
 
@@ -216,7 +216,7 @@ export default function Dashboard() {
           ) : list.length === 0 ? (
             <EmptyState title="Aún no hay movimientos">Registra el primero con «Nuevo movimiento».</EmptyState>
           ) : (
-            <TransactionList transactions={list.slice(0, 6)} categories={categories.data} />
+            <TransactionList transactions={list} limit={6} categories={categories.data} />
           )}
         </Section>
 
@@ -231,18 +231,21 @@ export default function Dashboard() {
             <ul>
               {/* De mayor a menor saldo; las deudas cuentan en negativo y quedan al final */}
               {[...accounts.data]
-                .sort((a, b) => (b.liability ? -b.currentBalance : b.currentBalance) - (a.liability ? -a.currentBalance : a.currentBalance))
+                .sort((a, b) => (b.liability ? -ownedBalance(b) : ownedBalance(b)) - (a.liability ? -ownedBalance(a) : ownedBalance(a)))
                 .map((a) => {
                 return (
                   <li key={a.id} className="flex items-center gap-3 border-b border-white/[0.05] py-3 last:border-0">
                     <AccountAvatar account={a} className="size-9" iconClassName="size-4" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-slate-100">{a.name}</p>
-                      <p className="text-xs text-slate-500">{accountTypeLabels[a.type]}</p>
+                      <p className="text-xs text-slate-500">
+                        {accountTypeLabels[a.type]}
+                        {isPartlyOwned(a) && ` · tu ${formatPercent(a.ownershipPercent!)}`}
+                      </p>
                     </div>
                     <span className="text-sm font-semibold text-white tabular-nums">
                       {a.liability && '−'}
-                      {formatMoney(a.currentBalance, a.currency)}
+                      {formatMoney(ownedBalance(a), a.currency)}
                     </span>
                   </li>
                 )
@@ -308,6 +311,51 @@ function NetWorthSection({ evolution }: { evolution: NetWorthEvolution }) {
         </div>
       </div>
       <NetWorthChart evolution={evolution} />
+      <ForecastExplanation evolution={evolution} />
     </>
+  )
+}
+
+/** De donde sale la prevision: el metodo que ha usado la API y con que datos. */
+function ForecastExplanation({ evolution }: { evolution: NetWorthEvolution }) {
+  const months = evolution.history.length
+  const change = evolution.monthlyChange
+  const perMonth = change === null ? '' : `${change >= 0 ? '+' : '−'}${formatMoney(Math.abs(change))} al mes`
+
+  return (
+    <details className="group mt-5 rounded-2xl px-4 py-3 text-sm ring-1 ring-white/[0.06] open:bg-white/[0.02]">
+      <summary className="cursor-pointer list-none text-xs [&::-webkit-details-marker]:hidden font-medium text-slate-400 select-none hover:text-slate-200">
+        <span className="mr-1.5 inline-block transition-transform group-open:rotate-90">›</span>
+        ¿En qué se basa la previsión?
+      </summary>
+      <div className="mt-3 space-y-2 text-xs leading-relaxed text-slate-400">
+        {evolution.method === 'TREND' && (
+          <p>
+            Sigue la <span className="text-slate-200">tendencia de tu patrimonio</span> en los últimos {months} meses: la recta que mejor se ajusta a
+            ellos sube o baja <span className="font-semibold text-slate-200 tabular-nums">{perMonth}</span>, y se prolonga desde lo que tienes hoy.
+          </p>
+        )}
+        {evolution.method === 'SAVINGS' && (
+          <p>
+            Aún hay poco histórico de patrimonio (menos de 3 meses), así que parte de lo que tienes hoy y suma cada mes tu{' '}
+            <span className="text-slate-200">ahorro medio</span> (ingresos menos gastos, con los Bizum devueltos ya descontados) de los últimos meses
+            completos con movimientos, hasta 6: <span className="font-semibold text-slate-200 tabular-nums">{perMonth}</span>.
+          </p>
+        )}
+        {evolution.method === 'NONE' && (
+          <p>Todavía no hay previsión: hace falta al menos un mes completo con movimientos o tres meses de saldos registrados.</p>
+        )}
+        {evolution.method !== 'NONE' && (
+          <p>
+            La zona sombreada es el margen en el que debería quedar con un 80 % de probabilidad si sigues al mismo ritmo. Se abre con el tiempo
+            porque cuanto más lejos, más incierto, y es más ancha cuanto más irregulares han sido tus meses.
+          </p>
+        )}
+        <p className="text-slate-500">
+          No sabe de gastos o ingresos puntuales que vayan a llegar. Las inversiones y criptomonedas se valoran a precio de hoy (también en meses
+          pasados), y de las cuentas compartidas solo cuenta tu parte.
+        </p>
+      </div>
+    </details>
   )
 }

@@ -15,6 +15,15 @@ import type {
   CryptoTransactionRequest,
   ExchangeRate,
   LoginResponse,
+  RecurringSummary,
+  RecurringTransaction,
+  RecurringTransactionRequest,
+  RecurringTransfer,
+  RecurringTransferRequest,
+  TransferRequest,
+  Transfer,
+  UpcomingTransaction,
+  UpcomingTransfer,
   NetWorth,
   Passkey,
   PasskeyCreationOptions,
@@ -92,6 +101,34 @@ export const transactionsApi = {
   create: (data: TransactionRequest) => api.post<Transaction>('/api/transactions', data),
   update: (id: number, data: TransactionRequest) => api.put<Transaction>(`/api/transactions/${id}`, data),
   remove: (id: number) => api.delete(`/api/transactions/${id}`),
+  /** Devoluciones de un gasto, sean del mes que sean. */
+  reimbursements: (id: number) => api.get<Transaction[]>(`/api/transactions/${id}/reimbursements`),
+}
+
+export const transfersApi = {
+  list: (filters: { from?: string; to?: string; accountId?: number } = {}) => api.get<Transfer[]>('/api/transfers', { ...filters }),
+  create: (data: TransferRequest) => api.post<Transfer>('/api/transfers', data),
+  update: (id: number, data: TransferRequest) => api.put<Transfer>(`/api/transfers/${id}`, data),
+  remove: (id: number) => api.delete(`/api/transfers/${id}`),
+}
+
+/** Ingresos y gastos que se repiten, y suscripciones. */
+export const recurringApi = {
+  list: () => api.get<RecurringTransaction[]>('/api/recurring-transactions'),
+  summary: () => api.get<RecurringSummary[]>('/api/recurring-transactions/summary'),
+  upcoming: (days = 30) => api.get<UpcomingTransaction[]>('/api/recurring-transactions/upcoming', { days }),
+  create: (data: RecurringTransactionRequest) => api.post<RecurringTransaction>('/api/recurring-transactions', data),
+  update: (id: number, data: RecurringTransactionRequest) => api.put<RecurringTransaction>(`/api/recurring-transactions/${id}`, data),
+  remove: (id: number) => api.delete(`/api/recurring-transactions/${id}`),
+}
+
+/** Traspasos recurrentes entre cuentas propias. */
+export const recurringTransfersApi = {
+  list: () => api.get<RecurringTransfer[]>('/api/recurring-transfers'),
+  upcoming: (days = 30) => api.get<UpcomingTransfer[]>('/api/recurring-transfers/upcoming', { days }),
+  create: (data: RecurringTransferRequest) => api.post<RecurringTransfer>('/api/recurring-transfers', data),
+  update: (id: number, data: RecurringTransferRequest) => api.put<RecurringTransfer>(`/api/recurring-transfers/${id}`, data),
+  remove: (id: number) => api.delete(`/api/recurring-transfers/${id}`),
 }
 
 export const cryptoApi = {

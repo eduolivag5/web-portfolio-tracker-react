@@ -39,6 +39,10 @@ export interface Account {
   maturityDate: string | null
   monthlyPayment: number | null
   notes: string | null
+  /** Parte de la cuenta que es tuya, en % (100 si no es compartida). */
+  ownershipPercent?: number
+  /** Tu parte del saldo actual. */
+  ownedBalance?: number
   createdAt: string
   updatedAt: string
 }
@@ -57,6 +61,7 @@ export interface AccountRequest {
   maturityDate?: string | null
   monthlyPayment?: number | null
   notes?: string | null
+  ownershipPercent?: number | null
 }
 
 export interface Category {
@@ -106,6 +111,143 @@ export interface TransactionRequest {
   counterparty?: string | null
   reimbursedTransactionId?: number | null
   notes?: string | null
+}
+
+// ---------- Traspasos y recurrentes ----------
+
+/** Traspaso entre dos cuentas propias: no es ingreso ni gasto. Una cuenta va a null si se ha borrado. */
+export interface Transfer {
+  id: number
+  fromAccountId: number | null
+  fromAccountName: string | null
+  toAccountId: number | null
+  toAccountName: string | null
+  amount: number
+  currency: string
+  receivedAmount: number
+  receivedCurrency: string
+  method: PaymentMethod
+  transferDate: string
+  description: string | null
+  notes: string | null
+  recurringTransferId: number | null
+}
+
+export interface TransferRequest {
+  fromAccountId: number
+  toAccountId: number
+  amount: number
+  receivedAmount?: number | null
+  method?: PaymentMethod | null
+  transferDate: string
+  description?: string | null
+  notes?: string | null
+}
+
+/** Ingreso o gasto que se repite (nomina, alquiler, suscripciones...). */
+export interface RecurringTransaction {
+  id: number
+  type: TransactionType
+  amount: number
+  currency: string
+  description: string
+  frequency: Frequency
+  startDate: string
+  endDate: string | null
+  /** null si ya ha terminado. */
+  nextDate: string | null
+  lastGeneratedDate: string | null
+  monthlyAmount: number
+  annualAmount: number
+  subscription: boolean
+  active: boolean
+  categoryId: number | null
+  categoryName: string | null
+  accountId: number | null
+  accountName: string | null
+  notes: string | null
+}
+
+export interface RecurringTransactionRequest {
+  type: TransactionType
+  amount: number
+  currency?: string | null
+  description: string
+  frequency: Frequency
+  startDate: string
+  endDate?: string | null
+  subscription?: boolean | null
+  active?: boolean | null
+  categoryId?: number | null
+  accountId?: number | null
+  notes?: string | null
+  /** Solo al crear: movimiento ya apuntado que es la primera repeticion. */
+  fromTransactionId?: number | null
+}
+
+/** Traspaso recurrente entre cuentas propias (ej. ahorro mensual). */
+export interface RecurringTransfer {
+  id: number
+  fromAccountId: number | null
+  fromAccountName: string | null
+  toAccountId: number | null
+  toAccountName: string | null
+  amount: number
+  currency: string
+  description: string | null
+  frequency: Frequency
+  startDate: string
+  endDate: string | null
+  nextDate: string | null
+  lastGeneratedDate: string | null
+  monthlyAmount: number
+  annualAmount: number
+  active: boolean
+  notes: string | null
+}
+
+export interface RecurringTransferRequest {
+  fromAccountId: number
+  toAccountId: number
+  amount: number
+  description?: string | null
+  frequency: Frequency
+  startDate: string
+  endDate?: string | null
+  active?: boolean | null
+  notes?: string | null
+  /** Solo al crear: traspaso ya apuntado que es la primera repeticion. */
+  fromTransferId?: number | null
+}
+
+export interface RecurringSummary {
+  currency: string
+  monthlyIncome: number
+  monthlyExpenses: number
+  monthlyNet: number
+  activeSubscriptions: number
+  monthlySubscriptions: number
+  annualSubscriptions: number
+}
+
+export interface UpcomingTransaction {
+  recurringTransactionId: number
+  date: string
+  type: TransactionType
+  description: string
+  amount: number
+  currency: string
+  subscription: boolean
+}
+
+export interface UpcomingTransfer {
+  recurringTransferId: number
+  date: string
+  description: string | null
+  amount: number
+  currency: string
+  fromAccountName: string
+  toAccountName: string
 }
 
 export interface TransactionFilters {

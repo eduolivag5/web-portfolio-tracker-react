@@ -9,6 +9,7 @@ import Crypto from './pages/Crypto'
 import CryptoOperations from './pages/CryptoOperations'
 import Dashboard from './pages/Dashboard'
 import Login from './pages/Login'
+import Recurring from './pages/Recurring'
 import Security from './pages/Security'
 import Transactions from './pages/Transactions'
 
@@ -28,6 +29,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<Dashboard />} />
           <Route path="movimientos" element={<Transactions />} />
+          <Route path="recurrentes" element={<Recurring />} />
           <Route path="cuentas" element={<Accounts />} />
           <Route path="cripto" element={<Crypto />} />
           <Route path="cripto/operaciones" element={<CryptoOperations />} />

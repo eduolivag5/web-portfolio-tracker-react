@@ -1,4 +1,4 @@
-import type { AccountType, CryptoTransactionType, Frequency, PaymentMethod, TransactionType } from '../api/types'
+import type { Account, AccountType, CryptoTransactionType, Frequency, PaymentMethod, TransactionType } from '../api/types'
 
 export function formatMoney(amount: number | null | undefined, currency = 'EUR'): string {
   return new Intl.NumberFormat('es-ES', { style: 'currency', currency, useGrouping: 'always' }).format(amount ?? 0)
@@ -62,6 +62,21 @@ export const paymentMethodLabels: Record<PaymentMethod, string> = {
   BIZUM: 'Bizum',
   DIRECT_DEBIT: 'Domiciliación',
   OTHER: 'Otro',
+}
+
+/** Tu parte del saldo de una cuenta (todo, salvo en las compartidas con otro porcentaje). */
+export function ownedBalance(a: Pick<Account, 'currentBalance' | 'ownedBalance'>): number {
+  return a.ownedBalance ?? a.currentBalance
+}
+
+/** Si la cuenta solo es tuya en parte. */
+export function isPartlyOwned(a: Pick<Account, 'ownershipPercent'>): boolean {
+  return a.ownershipPercent != null && a.ownershipPercent < 100
+}
+
+/** Porcentaje en formato español: 40 → "40 %", 33.33 → "33,33 %". */
+export function formatPercent(value: number): string {
+  return `${value.toLocaleString('es-ES', { maximumFractionDigits: 2 })} %`
 }
 
 export const accountTypeLabels: Record<AccountType, string> = {

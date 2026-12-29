@@ -1,17 +1,20 @@
-import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Repeat, Search, Tags } from 'lucide-react'
 import { useState } from 'react'
-import { accountsApi, categoriesApi, transactionsApi } from '../api/endpoints'
-import type { Transaction, TransactionType } from '../api/types'
+import { useNavigate } from 'react-router'
+import { accountsApi, categoriesApi, recurringApi, recurringTransfersApi, transactionsApi, transfersApi } from '../api/endpoints'
+import type { Transaction, TransactionType, Transfer } from '../api/types'
 import { DailyBars, type DailyPoint } from '../components/charts'
 import TransactionList from '../components/TransactionList'
 import { Button, Delta, EmptyState, ErrorMessage, Kpi, KpiStrip, Loading, LoadingRows, Modal, PageHeader, Section, Tabs } from '../components/ui'
 import { useApi } from '../hooks/useApi'
-import { currentMonth, formatMoney, formatMonth, formatMonthShort, monthRange, shiftMonth } from '../lib/format'
+import { currentMonth, formatMoney, formatMonth, formatMonthShort, monthRange, shiftMonth, today } from '../lib/format'
+import { plannedFrom } from '../lib/planned'
+import { isRefund, refundsByExpense } from '../lib/refunds'
 import { inputClass } from '../lib/styles'
 import { chartColors } from '../lib/theme'
 import TransactionForm from './TransactionForm'
 
-type TypeFilter = TransactionType | 'ALL'
+type TypeFilter = TransactionType | 'TRANSFER' | 'ALL'
 
 function totals(list: Transaction[]) {
   const income = list.filter((t) => t.type === 'INCOME').reduce((sum, t) => sum + t.netAmount, 0)
@@ -24,6 +27,8 @@ export default function Transactions() {
   const [type, setType] = useState<TypeFilter>('ALL')
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<Transaction | 'new' | null>(null)
+  const [editingTransfer, setEditingTransfer] = useState<Transfer | null>(null)
+  const navigate = useNavigate()
   const [actionError, setActionError] = useState<unknown>()
 
   const prevMonth = shiftMonth(month, -1)
@@ -35,6 +40,14 @@ export default function Transactions() {
   // Las cuentas y categorias solo hacen falta para el formulario: si fallan, la lista sigue funcionando
   const accounts = useApi(['accounts', { onlyActive: true }], () => accountsApi.list(true))
   const categories = useApi(['categories'], () => categoriesApi.list())
+  // Traspasos entre cuentas propias del mes: se ven en la lista, pero no cuentan como ingresos ni gastos
+  const transfers = useApi(['transfers', 'month', month], async () => ({ month, list: await transfersApi.list({ from: monthRange(month).from, to }) }))
+  // Recurrentes que aun no se han apuntado, hasta el final del mes elegido (solo en el mes actual y los siguientes)
+  const daysToMonthEnd = Math.round((new Date(`${to}T12:00:00`).getTime() - new Date(`${today()}T12:00:00`).getTime()) / 86_400_000)
+  const plannedDays = daysToMonthEnd >= 0 ? Math.min(366, Math.max(1, daysToMonthEnd)) : 0
+  const upcoming = useApi(['recurring', 'planned', plannedDays], async () =>
+    plannedDays === 0 ? [] : plannedFrom(await recurringApi.upcoming(plannedDays), await recurringTransfersApi.upcoming(plannedDays)),
+  )
 
   // Mes de los datos que se muestran: el elegido, o el anterior mientras llegan los del nuevo
   const shownMonth = transactions.data?.month ?? month
@@ -64,11 +77,30 @@ export default function Transactions() {
   })
 
   const query = search.trim().toLowerCase()
-  const visible = all.filter(
-    (t) =>
-      (type === 'ALL' || t.type === type) &&
-      (!query || [t.description, t.categoryName, t.accountName, t.counterparty].some((v) => v?.toLowerCase().includes(query))),
+  // Las devoluciones van dentro de su gasto: no cuentan como movimientos, pero la busqueda tambien mira en las cargadas
+  const refunds = refundsByExpense(list)
+  const own = all.filter((t) => !isRefund(t))
+  const matches = (t: Transaction) => [t.description, t.categoryName, t.accountName, t.counterparty].some((v) => v?.toLowerCase().includes(query))
+  const visible = own.filter(
+    (t) => (type === 'ALL' || t.type === type) && (!query || matches(t) || (refunds.get(t.id) ?? []).some(matches)),
   )
+  const monthTransfers = (transfers.data?.list ?? []).filter((t) => t.transferDate.startsWith(shownMonth))
+  // Los de hoy ya se han apuntado (la API los genera al arrancar y cada noche): solo los de despues
+  const monthPlanned = (upcoming.data ?? []).filter((p) => p.date.startsWith(shownMonth) && p.date > today())
+  const visiblePlanned = monthPlanned.filter((p) => (type === 'ALL' || type === p.kind) && (!query || [p.description, p.detail].some((v) => v.toLowerCase().includes(query))))
+  const visibleTransfers = monthTransfers.filter(
+    (t) => (type === 'ALL' || type === 'TRANSFER') && (!query || [t.description, t.fromAccountName, t.toAccountName].some((v) => v?.toLowerCase().includes(query))),
+  )
+
+  async function handleDeleteTransfer(t: Transfer) {
+    if (!confirm(`¿Eliminar el traspaso de ${t.fromAccountName ?? 'cuenta borrada'} a ${t.toAccountName ?? 'cuenta borrada'}?`)) return
+    try {
+      await transfersApi.remove(t.id)
+      transfers.reload()
+    } catch (err) {
+      setActionError(err)
+    }
+  }
 
   async function handleDelete(t: Transaction) {
     if (!confirm(`¿Eliminar "${t.description}"?`)) return
@@ -106,6 +138,12 @@ export default function Transactions() {
                 <ChevronRight className="size-4" />
               </button>
             </div>
+            <Button variant="secondary" icon={Repeat} onClick={() => navigate('/recurrentes')}>
+              Recurrentes
+            </Button>
+            <Button variant="secondary" icon={Tags} onClick={() => navigate('/categorias')}>
+              Categorías
+            </Button>
             <Button icon={Plus} onClick={() => setEditing('new')}>
               Nuevo
             </Button>
@@ -130,9 +168,10 @@ export default function Transactions() {
             value={type}
             onChange={setType}
             options={[
-              { value: 'ALL', label: 'Todos', count: all.length },
-              { value: 'EXPENSE', label: 'Gastos', count: all.filter((t) => t.type === 'EXPENSE').length },
-              { value: 'INCOME', label: 'Ingresos', count: all.filter((t) => t.type === 'INCOME').length },
+              { value: 'ALL', label: 'Todos', count: own.length },
+              { value: 'EXPENSE', label: 'Gastos', count: own.filter((t) => t.type === 'EXPENSE').length },
+              { value: 'INCOME', label: 'Ingresos', count: own.filter((t) => t.type === 'INCOME').length },
+              ...(monthTransfers.length > 0 ? [{ value: 'TRANSFER' as const, label: 'Traspasos', count: monthTransfers.length }] : []),
             ]}
           />
           <div className="relative w-full sm:w-72">
@@ -151,14 +190,40 @@ export default function Transactions() {
           <LoadingRows rows={6} />
         ) : transactions.error && !stale ? (
           <ErrorMessage error={transactions.error} />
-        ) : visible.length === 0 ? (
-          <EmptyState title={all.length === 0 ? 'No hay movimientos este mes' : 'Nada coincide con el filtro'}>
-            {all.length === 0 ? 'Añade el primero con «Nuevo».' : 'Prueba con otra búsqueda o tipo.'}
+        ) : visible.length === 0 && visibleTransfers.length === 0 && visiblePlanned.length === 0 ? (
+          <EmptyState title={all.length === 0 && monthTransfers.length === 0 && monthPlanned.length === 0 ? 'No hay movimientos este mes' : 'Nada coincide con el filtro'}>
+            {all.length === 0 && monthTransfers.length === 0 && monthPlanned.length === 0 ? 'Añade el primero con «Nuevo».' : 'Prueba con otra búsqueda o tipo.'}
           </EmptyState>
         ) : (
-          <TransactionList grouped transactions={visible} categories={categories.data} onEdit={setEditing} onDelete={handleDelete} />
+          <TransactionList
+            grouped
+            transactions={type === 'TRANSFER' ? [] : visible}
+            transfers={visibleTransfers}
+            planned={visiblePlanned}
+            onOpenPlanned={() => navigate('/recurrentes')}
+            categories={categories.data}
+            onEdit={setEditing}
+            onDelete={handleDelete}
+            onEditTransfer={setEditingTransfer}
+            onDeleteTransfer={handleDeleteTransfer}
+          />
         )}
       </section>
+
+      {editingTransfer && (
+        <Modal title="Editar traspaso" onClose={() => setEditingTransfer(null)}>
+          <TransactionForm
+            transfer={editingTransfer}
+            accounts={accounts.data ?? []}
+            categories={categories.data ?? []}
+            onCancel={() => setEditingTransfer(null)}
+            onSaved={() => {
+              setEditingTransfer(null)
+              transfers.reload()
+            }}
+          />
+        </Modal>
+      )}
 
       {editing && (
         <Modal title={editing === 'new' ? 'Nuevo movimiento' : 'Editar movimiento'} onClose={() => setEditing(null)}>
