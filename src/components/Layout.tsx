@@ -1,8 +1,10 @@
 import { ArrowLeftRight, Bitcoin, LayoutDashboard, LogOut, ShieldCheck, Wallet } from 'lucide-react'
-import { useLayoutEffect } from 'react'
+import { Suspense, useLayoutEffect } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
+import { useLiveSync } from '../hooks/useLiveSync'
 import { clearSession } from '../lib/auth'
 import { AppLogo } from './AppLogo'
+import { Loading } from './ui'
 
 const links = [
   { to: '/', label: 'Resumen', icon: LayoutDashboard },
@@ -16,6 +18,8 @@ const underTransactions = ['/recurrentes', '/categorias']
 
 export default function Layout() {
   const { pathname } = useLocation()
+  // Con la web abierta, los datos se actualizan solos si cambian en la API (cada 30 s)
+  useLiveSync()
 
   // Al cambiar de pagina se empieza arriba, sin animar el scroll (el smooth del CSS es para lo demas)
   useLayoutEffect(() => {
@@ -25,7 +29,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen lg:flex">
       {/* PC: barra lateral. En movil no hay barra superior: la navegacion va abajo (MobileNav) */}
-      <aside className="sticky top-0 z-40 hidden h-screen w-60 shrink-0 border-r border-white/[0.07] bg-[#060912]/85 backdrop-blur-xl lg:block">
+      <aside className="sticky top-0 z-40 hidden h-screen w-60 shrink-0 border-r border-white/[0.07] bg-[#0a0a0b]/85 backdrop-blur-xl lg:block">
         <div className="flex h-full flex-col">
           <div className="flex items-center gap-3 px-6 pt-8 pb-10">
             <AppLogo className="size-9 drop-shadow-[0_4px_16px_rgba(76,116,255,0.45)]" />
@@ -91,7 +95,10 @@ export default function Layout() {
       {/* En movil: arriba se respeta el area segura (notch) y abajo queda hueco para la barra de navegacion */}
       <main className="min-w-0 flex-1 px-5 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-8 lg:px-12 lg:py-10">
         <div key={pathname} className="mx-auto max-w-7xl animate-page-in">
-          <Outlet />
+          {/* Mientras llega el codigo de la pagina (solo la primera vez que se abre) */}
+          <Suspense fallback={<Loading className="h-64" />}>
+            <Outlet />
+          </Suspense>
         </div>
       </main>
 
@@ -106,7 +113,7 @@ function MobileNav() {
   return (
     <nav
       aria-label="Navegación principal"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-[#060912]/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-[#0a0a0b]/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
     >
       <div className="mx-auto grid max-w-lg px-2" style={{ gridTemplateColumns: `repeat(${links.length}, minmax(0, 1fr))` }}>
         {links.map(({ to, label, icon: Icon }) => (

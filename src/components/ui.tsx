@@ -159,7 +159,7 @@ export function PageHeader({
           ref={barRef}
           aria-hidden="true"
           onClick={scrollToTop}
-          className="collapsing-bar fixed inset-x-0 top-0 z-30 border-b border-white/[0.07] bg-[#060912]/90 pt-[env(safe-area-inset-top)] opacity-0 backdrop-blur-xl lg:left-60"
+          className="collapsing-bar fixed inset-x-0 top-0 z-30 border-b border-white/[0.07] bg-[#0a0a0b]/90 pt-[env(safe-area-inset-top)] opacity-0 backdrop-blur-xl lg:left-60"
           style={{ boxSizing: 'content-box', height: BAR_HEIGHT, pointerEvents: 'none' }}
         />,
         document.body,
@@ -657,6 +657,35 @@ export function Field({ label, children, className = '' }: { label: string; chil
 
 // ---------- Modal ----------
 
+/**
+ * Bloquea el scroll de la pagina y devuelve como desbloquearlo.
+ * En movil (panel a pantalla completa) ademas fija el body en su sitio: si la pagina de detras se puede desplazar,
+ * Safari en iOS la mueve al abrirse el teclado y todo el panel sube un poco. Con el body fijo no hay nada que mover.
+ * En PC no: la pagina se ve detras del panel y el titulo fijo depende del scroll.
+ */
+function lockPageScroll(): () => void {
+  const root = document.documentElement
+  const body = document.body
+  const previous = { overflow: root.style.overflow, position: body.style.position, top: body.style.top, width: body.style.width }
+  root.style.overflow = 'hidden'
+  const mobile = !window.matchMedia('(min-width: 640px)').matches
+  const scrollY = window.scrollY
+  if (mobile) {
+    body.style.position = 'fixed'
+    body.style.top = `-${scrollY}px`
+    body.style.width = '100%'
+  }
+  return () => {
+    root.style.overflow = previous.overflow
+    if (!mobile) return
+    body.style.position = previous.position
+    body.style.top = previous.top
+    body.style.width = previous.width
+    // Al instante: con scroll suave se veria la pagina desplazarse al cerrar
+    window.scrollTo({ top: scrollY, behavior: 'instant' })
+  }
+}
+
 /** Cierre animado del panel abierto: recibe lo que hay que hacer cuando termine de salir. */
 const ModalCloseContext = createContext<((after?: () => void) => void) | null>(null)
 
@@ -686,15 +715,11 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && requestClose()
     window.addEventListener('keydown', onKey)
-    // La pagina de detras no se desplaza mientras el panel esta abierto
-    const root = document.documentElement
-    const previous = root.style.overflow
-    root.style.overflow = 'hidden'
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      root.style.overflow = previous
-    }
+    return () => window.removeEventListener('keydown', onKey)
   }, [requestClose])
+
+  // La pagina de detras no se desplaza mientras el panel esta abierto (solo al abrir y cerrar, nunca entre medias)
+  useEffect(() => lockPageScroll(), [])
 
   function handleAnimationEnd(e: AnimationEvent<HTMLDivElement>) {
     if (!closing || e.target !== e.currentTarget) return
@@ -709,7 +734,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
           role="dialog"
           aria-modal="true"
           aria-label={title}
-          className={`absolute inset-0 flex flex-col bg-(--panel) [--panel:#060912] sm:left-auto sm:w-full sm:max-w-xl sm:border-l sm:border-white/10 sm:shadow-2xl sm:shadow-black/60 sm:[--panel:#0c111c] ${
+          className={`absolute inset-0 flex flex-col bg-(--panel) [--panel:#0a0a0b] sm:left-auto sm:w-full sm:max-w-xl sm:border-l sm:border-white/10 sm:shadow-2xl sm:shadow-black/60 sm:[--panel:#131315] ${
             closing ? 'sm:animate-drawer-out' : 'sm:animate-drawer-in'
           }`}
           onMouseDown={(e) => e.stopPropagation()}
@@ -725,7 +750,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
             </span>
           </header>
           <div className="flex-1 overflow-y-auto overscroll-contain">
-            <div className="px-5 pt-6 pb-[calc(1.75rem+env(safe-area-inset-bottom))] sm:px-7">{children}</div>
+            <div className="px-5 pt-4 pb-[calc(1.75rem+env(safe-area-inset-bottom))] sm:px-7 sm:pt-6">{children}</div>
           </div>
         </div>
       </div>
@@ -737,7 +762,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 export function FormActions({ onCancel, saving, submitLabel = 'Guardar' }: { onCancel: () => void; saving: boolean; submitLabel?: string }) {
   const requestClose = useContext(ModalCloseContext)
   return (
-    <div className="sticky bottom-0 z-10 -mx-5 mt-7 flex justify-end gap-2 border-t border-white/[0.07] bg-(--panel)/90 px-5 py-4 backdrop-blur sm:-mx-7 sm:px-7">
+    <div className="sticky bottom-0 z-10 -mx-5 mt-5 -mb-[calc(1.75rem+env(safe-area-inset-bottom))] flex justify-end gap-2 border-t border-white/[0.07] bg-(--panel)/90 px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur sm:-mx-7 sm:mt-7 sm:px-7 sm:pt-4 sm:pb-[calc(1rem+env(safe-area-inset-bottom))]">
       <Button variant="ghost" onClick={() => (requestClose ? requestClose(onCancel) : onCancel())}>
         Cancelar
       </Button>

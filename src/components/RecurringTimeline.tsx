@@ -62,8 +62,8 @@ export function RecurringTimeline({ entries }: { entries: Entry[] }) {
                 {/* Nodo del dia: lleno y con halo si es inminente */}
                 <span
                   aria-hidden
-                  className={`absolute top-1 left-[9px] size-[13px] rounded-full ring-4 ring-[#060912] ${
-                    soon ? 'bg-primary-400 shadow-[0_0_12px_rgba(107,140,255,0.8)]' : 'border-2 border-slate-500 bg-[#060912]'
+                  className={`absolute top-1 left-[9px] size-[13px] rounded-full ring-4 ring-[#0a0a0b] ${
+                    soon ? 'bg-primary-400 shadow-[0_0_12px_rgba(107,140,255,0.8)]' : 'border-2 border-slate-500 bg-[#0a0a0b]'
                   }`}
                 />
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">

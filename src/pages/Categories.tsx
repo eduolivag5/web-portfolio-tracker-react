@@ -420,7 +420,7 @@ function CategoryForm({
               type="button"
               aria-label={`Color ${c}`}
               onClick={() => setColor(c)}
-              className={`size-8 rounded-full transition-transform hover:scale-110 ${color.toLowerCase() === c ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0c111c]' : ''}`}
+              className={`size-8 rounded-full transition-transform hover:scale-110 ${color.toLowerCase() === c ? 'ring-2 ring-white ring-offset-2 ring-offset-[#131315]' : ''}`}
               style={{ backgroundColor: c }}
             />
           ))}

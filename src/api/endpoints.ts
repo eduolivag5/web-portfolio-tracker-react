@@ -87,6 +87,11 @@ export const accountsApi = {
   recordBalance: (id: number, data: BalanceUpdateRequest) => api.post(`/api/accounts/${id}/balance`, data),
 }
 
+export const syncApi = {
+  /** Huella de los datos: cambia con cualquier alta, cambio o borrado. */
+  version: () => api.get<{ version: string }>('/api/sync'),
+}
+
 export const netWorthApi = {
   current: () => api.get<NetWorth>('/api/net-worth'),
   evolution: (months = 12, forecastMonths = 12) => api.get<NetWorthEvolution>('/api/net-worth/evolution', { months, forecastMonths }),

@@ -24,7 +24,7 @@ export function TransactionRow({ transaction: t, asset, onEdit, onDelete }: { tr
     <div className="group flex items-center gap-4 rounded-2xl px-3 py-3 transition-colors hover:bg-white/[0.025]">
       <span className="relative">
         <CryptoLogo symbol={t.assetSymbol} cmcId={asset?.externalId} colorId={t.assetId} className="size-9" />
-        <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-[#0c111c] text-slate-300 ring-1 ring-white/10">
+        <span className="absolute -right-1 -bottom-1 grid size-[18px] place-items-center rounded-full bg-[#131315] text-slate-300 ring-1 ring-white/10">
           <Icon className="size-2.5" strokeWidth={2.5} />
         </span>
       </span>

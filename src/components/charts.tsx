@@ -30,7 +30,7 @@ const axisTick = { fill: chartColors.axis, fontSize: 11, fontFamily: 'inherit' }
 
 function TooltipBox({ title, rows }: { title?: string; rows: { color?: string; label: string; value: string }[] }) {
   return (
-    <div className="min-w-44 rounded-xl bg-[#0c111c]/95 px-3.5 py-2.5 text-xs shadow-2xl ring-1 ring-white/10 backdrop-blur">
+    <div className="min-w-44 rounded-xl bg-[#131315]/95 px-3.5 py-2.5 text-xs shadow-2xl ring-1 ring-white/10 backdrop-blur">
       {title && <p className="mb-1.5 font-semibold text-slate-100">{title}</p>}
       {rows.map((r) => (
         <div key={r.label} className="flex items-center justify-between gap-5 py-0.5">

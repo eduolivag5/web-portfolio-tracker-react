@@ -7,7 +7,7 @@ import { AllocationBar } from '../components/charts'
 import { DatePicker } from '../components/DatePicker'
 import { Select } from '../components/Select'
 import { SwipeableRow } from '../components/SwipeableRow'
-import { BigNumber, Button, EmptyState, ErrorMessage, Field, FormActions, IconButton, Kpi, KpiStrip, LoadingRows, Modal, PageHeader, Section } from '../components/ui'
+import { BigNumber, Button, EmptyState, ErrorMessage, Field, FormActions, IconButton, LoadingRows, Modal, PageHeader, Section } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import {
   accountTypeLabels,
@@ -51,23 +51,19 @@ export default function Accounts() {
     }
   }
 
-  // De mayor a menor saldo tuyo (en deudas, la mayor deuda primero). En las compartidas cuenta solo tu parte
+  // De mayor a menor saldo tuyo. En las compartidas cuenta solo tu parte
   const list = [...(accounts.data ?? [])].sort((a, b) => ownedBalance(b) - ownedBalance(a))
-  // Las cuentas de otras personas (tu parte 0 %) salen en su grupo, al final y apagadas, pero no suman en los totales
+  // Las cuentas de otras personas (tu parte 0 %) salen al final y apagadas, pero no suman en el total
   const others = list.filter((a) => a.active && isOthersAccount(a))
-  const assets = list.filter((a) => a.active && !a.liability && !isOthersAccount(a))
-  const debts = list.filter((a) => a.active && a.liability && !isOthersAccount(a))
-  // Orden de cada grupo: las que tienen saldo; despues, apagadas, las vacias y las de otras personas
-  const withDimmedLast = (group: Account[], extra: Account[]) => [...group.filter((a) => !isDimmed(a)), ...group.filter(isDimmed), ...extra]
-  const assetRows = withDimmedLast(assets, others.filter((a) => !a.liability))
-  const debtRows = withDimmedLast(debts, others.filter((a) => a.liability))
+  const mine = list.filter((a) => a.active && !isOthersAccount(a))
+  // Orden: las que tienen saldo; despues, apagadas, las vacias y las de otras personas
+  const rows = [...mine.filter((a) => !isDimmed(a)), ...mine.filter(isDimmed), ...others]
   // Color de cada cuenta: el de su banco (en tonos distintos si hay varias del mismo) o uno de la paleta
   const colors = accountBrandColors(list)
   const inactive = list.filter((a) => !a.active)
-  const assetsTotal = assets.reduce((sum, a) => sum + ownedBalance(a), 0)
-  const debtsTotal = debts.reduce((sum, a) => sum + ownedBalance(a), 0)
-  // Indicadores: hueco mientras cargan las cuentas; '—' si fallan
-  const kpi = (value: string) => (accounts.data ? value : accounts.error ? '—' : undefined)
+  // (si quedara alguna cuenta antigua de deuda, resta)
+  const mineTotal = mine.reduce((sum, a) => sum + (a.liability ? -ownedBalance(a) : ownedBalance(a)), 0)
+  const positive = mine.filter((a) => !a.liability && ownedBalance(a) > 0)
 
   const rowProps = { onEdit: (a: Account) => setEditing(a), onRecord: (a: Account) => setRecording(a), onDelete: handleDelete }
 
@@ -84,20 +80,11 @@ export default function Accounts() {
         }
       />
 
-      <div className="mb-8 animate-rise">
+      <div className="mb-10 animate-rise">
         <p className="text-xs font-semibold tracking-[0.16em] text-slate-500 uppercase">Saldo total</p>
         <BigNumber value={total.data ? formatMoney(total.data.totalBalance) : total.error ? '—' : undefined} />
       </div>
 
-      <KpiStrip className="mb-10">
-        <Kpi label="Activos" value={kpi(formatMoney(assetsTotal))} footer={<span className="text-xs text-slate-500">{assets.length} {assets.length === 1 ? 'cuenta' : 'cuentas'}</span>} />
-        <Kpi label="Deudas" value={kpi(formatMoney(debtsTotal))} footer={<span className="text-xs text-slate-500">{debts.length} {debts.length === 1 ? 'cuenta' : 'cuentas'}</span>} />
-        <Kpi
-          label="Endeudamiento"
-          value={kpi(assetsTotal > 0 ? `${Math.round((debtsTotal / assetsTotal) * 100)}%` : '—')}
-          footer={<span className="text-xs text-slate-500">Deudas sobre activos</span>}
-        />
-      </KpiStrip>
 
       {actionError != null && (
         <div className="mb-6">
@@ -115,16 +102,16 @@ export default function Accounts() {
         </EmptyState>
       ) : (
         <div className="space-y-10">
-          {assets.length > 0 && assetsTotal > 0 && (
+          {positive.length > 0 && (
             <Section title="Reparto del saldo">
               <AllocationBar
-                items={assets.filter((a) => ownedBalance(a) > 0).map((a) => ({ key: String(a.id), name: a.name, value: ownedBalance(a), color: colors.get(a.id) ?? '#8fb4ff' }))}
+                items={positive.map((a) => ({ key: String(a.id), name: a.name, value: ownedBalance(a), color: colors.get(a.id) ?? '#8fb4ff' }))}
               />
             </Section>
           )}
 
-          <Section title="Activos" subtitle={formatMoney(assetsTotal)}>
-            <AccountTable accounts={assetRows} total={assetsTotal} colors={colors} {...rowProps} />
+          <Section title="Cuentas" subtitle={`${mine.length} · ${formatMoney(mineTotal)}`}>
+            <AccountTable accounts={rows} total={mineTotal} colors={colors} {...rowProps} />
             <button
               type="button"
               onClick={() => setEditing('new')}
@@ -133,12 +120,6 @@ export default function Accounts() {
               <Plus className="size-4" /> Añadir cuenta
             </button>
           </Section>
-
-          {debtRows.length > 0 && (
-            <Section title="Deudas" subtitle={formatMoney(debtsTotal)}>
-              <AccountTable accounts={debtRows} total={debtsTotal} colors={colors} {...rowProps} />
-            </Section>
-          )}
 
           {inactive.length > 0 && (
             <Section title="Inactivas">
@@ -305,6 +286,9 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
   const [maturityDate, setMaturityDate] = useState(account?.maturityDate ?? '')
   const [frequency, setFrequency] = useState<Frequency | ''>(account?.interestFrequency ?? '')
   const [ownership, setOwnership] = useState(account?.ownershipPercent ?? 100)
+  // Tarjeta de Cartera (Apple Pay): plegada salvo que ya tenga una
+  const [walletCard, setWalletCard] = useState(account?.walletCardName ?? '')
+  const [walletOpen, setWalletOpen] = useState(Boolean(account?.walletCardName))
   // En las compartidas se pide siempre; en el resto, solo si se indica que la cuenta no es solo tuya
   const [shareOpen, setShareOpen] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -322,6 +306,8 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
   const showOwnership = type === 'SHARED' || shareOpen || ownership < 100
   const ownershipNumber = showOwnership ? ownership : 100
   const othersAccount = ownershipNumber === 0
+  // Solo las cuentas con las que pagas pueden tener tarjeta en Cartera
+  const canHaveWalletCard = !othersAccount && !isDeposit
   const ownedPreview = ownershipNumber > 0 && ownershipNumber < 100 && balanceNumber ? (balanceNumber * ownershipNumber) / 100 : null
   const interestPreview =
     isDeposit && rateNumber > 0 && balanceNumber > 0 && openingDate && maturityDate > openingDate
@@ -343,6 +329,7 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
       annualInterestRate: showRate ? (rate.trim() ? Number(rate.replace(',', '.')) : needsRate ? 0 : null) : (account?.annualInterestRate ?? null),
       ...(isDeposit && { openingDate: openingDate || null, maturityDate: maturityDate || null, interestFrequency: frequency || null }),
       ownershipPercent: ownershipNumber,
+      walletCardName: canHaveWalletCard ? walletCard.trim() || null : null,
     }
     try {
       if (account) await accountsApi.update(account.id, data)
@@ -448,6 +435,29 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
           ¿La compartes con alguien o no es tuya? Indica tu parte
         </button>
       )}
+
+      {canHaveWalletCard &&
+        (walletOpen ? (
+          <Field label="Tarjeta en Cartera · opcional" className="animate-fade-in">
+            <div className="relative">
+              <Wallet className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-500" />
+              <input
+                className={`${inputClass} pl-10`}
+                maxLength={100}
+                placeholder="Nombre tal cual sale en Cartera"
+                value={walletCard}
+                onChange={(e) => setWalletCard(e.target.value)}
+              />
+            </div>
+            <span className="mt-1.5 block text-xs text-slate-500">
+              Los pagos con Apple Pay con esta tarjeta se apuntan solos en esta cuenta (con el atajo de Cartera).
+            </span>
+          </Field>
+        ) : (
+          <button type="button" onClick={() => setWalletOpen(true)} className="block text-xs font-medium text-primary-300 hover:text-primary-200">
+            ¿Pagas con su tarjeta en Apple Pay? Asóciala para apuntar los pagos solos
+          </button>
+        ))}
 
       {isDeposit && (
         <div className="space-y-4 rounded-2xl p-4 ring-1 ring-white/[0.08]">

@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
+import { acceptOwnChanges } from '../lib/liveSync'
 
 /**
  * Carga datos de la API con cache (TanStack Query).
@@ -16,6 +17,7 @@ export function useApi<T>(key: readonly unknown[], fetcher: () => Promise<T>) {
   // se marcan todos los datos como desactualizados; los visibles se recargan sin vaciarse.
   const reload = useCallback(() => {
     void queryClient.invalidateQueries()
+    acceptOwnChanges()
   }, [queryClient])
 
   return {

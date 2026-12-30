@@ -1,9 +1,11 @@
 import {
   Baby,
+  Beer,
   Banknote,
   Briefcase,
   Building2,
   Car,
+  Clapperboard,
   ChartLine,
   Coffee,
   CreditCard,
@@ -21,11 +23,13 @@ import {
   Plane,
   Receipt,
   Repeat,
+  Scissors,
   ShieldCheck,
   Shirt,
   ShoppingCart,
   Smartphone,
   Tag,
+  TennisBall,
   Ticket,
   TrendingUp,
   Undo2,
@@ -42,10 +46,10 @@ import type { AccountType, Category } from '../api/types'
 export const chartColors = {
   income: '#3d7bff',
   expense: '#ff6a1a',
-  grid: '#1a2233', // un paso sobre el fondo
+  grid: '#222226', // un paso sobre el fondo
   axis: '#64748b', // slate-500
   reference: '#94a3b8', // slate-400: lineas de referencia (media...)
-  surface: '#060912', // fondo de la pagina: separa porciones y segmentos
+  surface: '#0a0a0b', // fondo de la pagina: separa porciones y segmentos
   other: '#475569', // slate-600: "Otras"
 }
 
@@ -86,11 +90,15 @@ export const accountTypeIcon: Record<AccountType, LucideIcon> = {
 
 // La API no guarda iconos de categoria: se deducen del nombre. El primero que coincide gana.
 const categoryIconRules: [RegExp, LucideIcon][] = [
+  [/cine|pelicula/, Clapperboard],
+  [/copa|bebida|cerveza|cubata|mojito|chupito/, Beer],
+  [/peluquer|barber/, Scissors],
+  [/padel|tenis/, TennisBall],
   [/super|mercado|compra|aliment/, ShoppingCart],
   [/restaur|comida|cena|almuerzo|delivery|bar\b/, UtensilsCrossed],
   [/cafe|desayuno/, Coffee],
   [/transp|gasol|combust|coche|metro|bus|taxi|uber|cabify|parking|peaje/, Car],
-  [/ocio|cine|concierto|entreten|evento|teatro/, Ticket],
+  [/ocio|concierto|entreten|evento|teatro/, Ticket],
   [/musica|spotify/, Music],
   [/juego|videojuego|gaming/, Gamepad2],
   [/vivienda|alquiler|hipoteca|casa|hogar|comunidad/, House],
@@ -134,5 +142,5 @@ export function textOn(hex: string): string {
     return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
   })
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
-  return luminance > 0.25 ? '#0b1220' : '#ffffff'
+  return luminance > 0.25 ? '#111113' : '#ffffff'
 }

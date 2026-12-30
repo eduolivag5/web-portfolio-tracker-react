@@ -16,7 +16,8 @@ const OPEN_EVENT = 'swipe-row:open' // al abrirse una fila, las demas se cierran
 
 /**
  * Fila que se desliza hacia la izquierda con el dedo para mostrar acciones rapidas de colores (como en las apps nativas).
- * - Solo con pantalla tactil: con raton siguen los botones que aparecen al pasar por encima.
+ * - Deslizar, solo con pantalla tactil: con raton siguen los botones que aparecen al pasar por encima.
+ * - Tocar o hacer click en cualquier parte de la fila (fuera de sus botones) llama a onTap.
  * - El scroll vertical sigue funcionando: solo los gestos horizontales mueven la fila.
  * - Al soltar se queda abierta si se ha deslizado mas de la mitad o con un gesto rapido; si no, vuelve a su sitio.
  * - Solo una abierta a la vez. Tocar la fila abierta, o fuera de ella, la cierra.
@@ -30,7 +31,7 @@ export function SwipeableRow({
   children,
 }: {
   actions: SwipeAction[]
-  /** Toque sobre la fila (con las acciones cerradas y fuera de sus botones). Solo en tactil. */
+  /** Toque sobre la fila (con las acciones cerradas y fuera de sus botones), con el dedo o con el raton. */
   onTap?: () => void
   className?: string
   children: ReactNode
@@ -58,7 +59,6 @@ export function SwipeableRow({
   const dragging = useRef(false)
   const dragOffset = useRef(0)
   const justSwiped = useRef(false)
-  const lastPointer = useRef<string>('mouse')
   // Ultimas posiciones del dedo, para detectar un gesto rapido
   const samples = useRef<{ x: number; t: number }[]>([])
 
@@ -104,7 +104,6 @@ export function SwipeableRow({
   }
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
-    lastPointer.current = e.pointerType
     if (e.pointerType === 'mouse') return
     gesture.current = {
       x: e.clientX,
@@ -170,7 +169,7 @@ export function SwipeableRow({
       return
     }
     const interactive = (e.target as HTMLElement).closest('button, a, input, select, textarea, [role="button"]')
-    if (onTap && lastPointer.current !== 'mouse' && (!interactive || interactive === e.currentTarget)) onTap()
+    if (onTap && (!interactive || interactive === e.currentTarget)) onTap()
   }
 
   const offset = open ? -width : 0
@@ -216,7 +215,7 @@ export function SwipeableRow({
         // Solo cuando la pierde la propia fila (no un hijo al cederle la captura)
         onLostPointerCapture={(e) => e.target === e.currentTarget && finish()}
         onClickCapture={onClickCapture}
-        className="relative transition-transform duration-300 ease-smooth will-change-transform select-none [touch-action:pan-y]"
+        className={`relative transition-transform duration-300 ease-smooth will-change-transform select-none [touch-action:pan-y] ${onTap ? 'cursor-pointer' : ''}`}
         style={{ transform: `translate3d(${offset}px, 0, 0)` }}
       >
         {children}

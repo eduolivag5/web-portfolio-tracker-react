@@ -1,7 +1,7 @@
 import { Check, ChevronDown } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { inputClass } from '../lib/styles'
+import { inputBaseClass, inputClass } from '../lib/styles'
 import { measurePopover, popoverStyle, usePopoverDismiss, type PopoverPosition } from './popover'
 
 export interface SelectOption<T> {
@@ -129,7 +129,7 @@ export function Select<T extends string | number>({
     }
   }
 
-  const sizeClass = size === 'sm' ? 'py-1.5 text-xs' : ''
+  const sizeClass = size === 'sm' ? `${inputBaseClass} py-1.5 text-xs` : inputClass
 
   return (
     <>
@@ -144,7 +144,7 @@ export function Select<T extends string | number>({
         aria-label={ariaLabel}
         onClick={() => (open ? close() : openList())}
         onKeyDown={handleKeyDown}
-        className={`${inputClass} flex items-center gap-2 text-left ${sizeClass} ${open ? 'bg-slate-950/80 ring-primary-400/50' : ''} ${className}`}
+        className={`${sizeClass} flex items-center gap-2 text-left ${open ? 'bg-zinc-950/80 ring-primary-400/50' : ''} ${className}`}
       >
         {selected?.icon && <span className="flex shrink-0 items-center">{selected.icon}</span>}
         <span className={`min-w-0 flex-1 truncate ${selected ? '' : 'text-slate-500'}`}>{selected?.label ?? placeholder}</span>
@@ -158,7 +158,7 @@ export function Select<T extends string | number>({
             id={`${id}-list`}
             role="listbox"
             aria-label={ariaLabel}
-            className="fixed z-[70] animate-dropdown overflow-y-auto overscroll-contain rounded-xl bg-[#0f1524]/95 p-1 shadow-2xl ring-1 shadow-black/50 ring-white/10 backdrop-blur-xl"
+            className="fixed z-[70] animate-dropdown overflow-y-auto overscroll-contain rounded-xl bg-[#161618]/95 p-1 shadow-2xl ring-1 shadow-black/50 ring-white/10 backdrop-blur-xl"
             style={popoverStyle(position)}
           >
             {options.map((o, i) => {

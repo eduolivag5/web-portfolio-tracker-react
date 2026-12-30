@@ -1,9 +1,10 @@
 import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, Repeat, Sparkles, Undo2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { recurringApi, recurringTransfersApi, transactionsApi, transfersApi } from '../api/endpoints'
 import type { Account, Category, PaymentMethod, Transaction, TransactionRequest, TransactionType, Transfer, TransferRequest } from '../api/types'
 import { accountOptions } from '../components/accountOptions'
+import { CategoryPicker } from '../components/CategoryPicker'
 import { Combobox, type ComboboxOption } from '../components/Combobox'
 import { RecurrenceFields, type Recurrence } from '../components/RecurrenceFields'
 import { DatePicker } from '../components/DatePicker'
@@ -14,11 +15,13 @@ import { autoDescription } from '../lib/autoDescription'
 import { formatDate, formatMoney, paymentMethodLabels, today } from '../lib/format'
 import { isSubscriptionCategory } from '../lib/recurrence'
 import { inputClass } from '../lib/styles'
-import CategoryIcon from '../components/CategoryIcon'
-import { categoryColor, tint } from '../lib/theme'
 
 /** Dias hacia atras en los que se buscan gastos para vincular una devolucion. */
 const REIMBURSE_DAYS = 90
+
+function normalizeText(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+}
 
 function shiftDays(iso: string, days: number): string {
   const d = new Date(`${iso}T12:00:00`)
@@ -51,7 +54,8 @@ export default function TransactionForm({ transaction, transfer, accounts, categ
   const [categoryId, setCategoryId] = useState<number | null>(transaction?.categoryId ?? null)
   const [accountId, setAccountId] = useState(transaction?.accountId ? String(transaction.accountId) : '')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>(transaction?.paymentMethod ?? '')
-  const [notes, setNotes] = useState(transaction?.notes ?? transfer?.notes ?? '')
+  // Las notas ya no se editan aqui: las que tuviera se conservan al guardar
+  const notes = transaction?.notes ?? transfer?.notes ?? ''
   // Al crearlo se puede marcar que se repite: se crea tambien el recurrente, con este como primera repeticion
   const [repeat, setRepeat] = useState(false)
   const [recurrence, setRecurrence] = useState<Recurrence>({ frequency: 'MONTHLY', endDate: '' })
@@ -85,6 +89,21 @@ export default function TransactionForm({ transaction, transfer, accounts, categ
     }))
 
   const typeCategories = categories.filter((c) => c.type === type)
+
+  // Categoria del ultimo movimiento del ultimo medio año con la misma descripcion ("Mercadona" -> Supermercado)
+  const recent = useApi(['transactions', 'recent', type], () => transactionsApi.list({ type, from: shiftDays(today(), -180) }))
+  const descriptionKey = normalizeText(description)
+  let matchedCategory: number | null = null
+  for (const t of recent.data ?? []) {
+    if (t.categoryId == null || t.id === transaction?.id) continue
+    // La API los da del mas reciente al mas antiguo: vale el primero que coincida
+    if (matchedCategory == null && descriptionKey.length >= 3 && normalizeText(t.description) === descriptionKey) matchedCategory = t.categoryId
+  }
+  /** Al terminar de escribir la descripcion de uno nuevo sin categoria, pone la de la ultima vez que se apunto igual. */
+  function guessCategory() {
+    if (creating && !isTransfer && categoryId == null && matchedCategory != null) setCategoryId(matchedCategory)
+  }
+
   const isIncome = !isTransfer && type === 'INCOME'
   const kind: Kind = isTransfer ? 'TRANSFER' : type
 
@@ -226,7 +245,7 @@ export default function TransactionForm({ transaction, transfer, accounts, categ
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
       {/* Tipo. Un traspaso solo se elige al crear (un movimiento no se convierte en traspaso ni al reves) */}
       {!transfer && (
         <Segmented<Kind>
@@ -255,50 +274,76 @@ export default function TransactionForm({ transaction, transfer, accounts, categ
         </p>
       )}
 
-      {/* Importe grande */}
+      {/* Importe grande. El teclado solo sale solo al crear: al editar casi nunca se cambia el importe */}
       <div className="text-center">
         <div className="inline-flex items-baseline gap-1">
-          {!isTransfer && <span className={`text-2xl font-semibold ${isIncome ? 'text-income-text' : 'text-expense-text'}`}>{isIncome ? '+' : '−'}</span>}
+          {!isTransfer && <span className={`text-3xl font-semibold ${isIncome ? 'text-income-text' : 'text-expense-text'}`}>{isIncome ? '+' : '−'}</span>}
           <input
             aria-label="Importe"
-            className="w-44 bg-transparent text-center text-4xl font-bold tracking-tight text-white tabular-nums placeholder:text-slate-700 focus:outline-none"
+            className="w-48 bg-transparent text-center text-[2.75rem] leading-tight font-bold tracking-tight text-white tabular-nums placeholder:text-slate-700 focus:outline-none"
             inputMode="decimal"
+            enterKeyHint="next"
             required
             placeholder="0,00"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            autoFocus
+            autoFocus={creating}
           />
-          <span className="text-2xl font-semibold text-slate-500">€</span>
+          <span className="text-3xl font-semibold text-slate-500">€</span>
         </div>
       </div>
 
-      <div className="grid grid-cols-[1fr_auto] gap-3">
-        <Field label="Descripción">
-          <div className="relative">
-            <input
-              className={`${inputClass} ${isAuto ? 'pr-16' : ''}`}
-              required={!isTransfer}
-              maxLength={255}
-              placeholder={isTransfer ? 'Ahorro mensual · opcional' : 'Compra semanal'}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-            {isAuto && (
-              <span
-                className="pointer-events-none absolute top-1/2 right-3 inline-flex -translate-y-1/2 items-center gap-1 text-[10px] font-semibold tracking-wide text-primary-300 uppercase"
-                title="Descripción automática según la categoría y la fecha. Escribe para cambiarla."
-              >
-                <Sparkles className="size-3" />
-                Auto
-              </span>
-            )}
+      <Field label="Descripción">
+        <div className="relative">
+          <input
+            className={`${inputClass} ${isAuto ? 'pr-16' : ''}`}
+            required={!isTransfer}
+            maxLength={255}
+            enterKeyHint="done"
+            placeholder={isTransfer ? 'Ahorro mensual · opcional' : 'Compra semanal'}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            onBlur={guessCategory}
+          />
+          {isAuto && (
+            <span
+              className="pointer-events-none absolute top-1/2 right-3 inline-flex -translate-y-1/2 items-center gap-1 text-[10px] font-semibold tracking-wide text-primary-300 uppercase"
+              title="Descripción automática según la categoría y la fecha. Escribe para cambiarla."
+            >
+              <Sparkles className="size-3" />
+              Auto
+            </span>
+          )}
+        </div>
+      </Field>
+
+      {!isTransfer && (
+        <Field label="Categoría">
+          <CategoryPicker
+            categories={typeCategories}
+            value={categoryId}
+            onChange={changeCategory}
+            emptyText={`No hay categorías de ${isIncome ? 'ingresos' : 'gastos'}. Puedes crearlas en «Categorías».`}
+          />
+        </Field>
+      )}
+
+      {/* Fecha: hoy y ayer a un toque; otra, escrita o en el calendario */}
+      <Group label="Fecha">
+        <div className="flex gap-2">
+          {[
+            { label: 'Hoy', value: today() },
+            { label: 'Ayer', value: shiftDays(today(), -1) },
+          ].map((d) => (
+            <QuickChip key={d.label} selected={date === d.value} onClick={() => changeDate(d.value)}>
+              {d.label}
+            </QuickChip>
+          ))}
+          <div className="min-w-0 flex-1">
+            <DatePicker aria-label="Fecha" required value={date} onChange={changeDate} />
           </div>
-        </Field>
-        <Field label="Fecha">
-          <DatePicker aria-label="Fecha" required value={date} onChange={changeDate} />
-        </Field>
-      </div>
+        </div>
+      </Group>
 
       {isTransfer && (
         <div className="grid grid-cols-2 gap-3">
@@ -325,100 +370,68 @@ export default function TransactionForm({ transaction, transfer, accounts, categ
       )}
 
       {!isTransfer && (
-      <>
-      {/* Categoria como pastillas */}
-      <div>
-        <span className="mb-1.5 block text-xs font-medium tracking-wide text-slate-400 uppercase">Categoría</span>
-        {typeCategories.length === 0 ? (
-          <p className="text-sm text-slate-500">No hay categorías de {isIncome ? 'ingresos' : 'gastos'}. Puedes crearlas en «Categorías».</p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {typeCategories.map((c) => {
-              const selected = categoryId === c.id
-              const color = categoryColor(c)
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => changeCategory(selected ? null : c.id)}
-                  className={`inline-flex items-center gap-2 rounded-full py-1 pr-3.5 pl-1 text-sm transition-all ${
-                    selected ? 'text-white ring-1' : 'text-slate-400 ring-1 ring-white/[0.08] hover:text-slate-200 hover:ring-white/20'
-                  }`}
-                  style={selected ? { backgroundColor: tint(color, 0.14), boxShadow: `inset 0 0 0 1px ${tint(color, 0.6)}` } : undefined}
-                >
-                  <span className="grid size-6 place-items-center rounded-full" style={{ backgroundColor: tint(color, 0.18), color }}>
-                    <CategoryIcon name={c.name} className="size-3.5" />
-                  </span>
-                  {c.name}
-                </button>
-              )
-            })}
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Cuenta">
+              <Select
+                aria-label="Cuenta"
+                value={accountId}
+                onChange={setAccountId}
+                options={[
+                  { value: '', label: 'Sin cuenta' },
+                  // Sin cuentas de dinero bloqueado (depositos, inversiones...), salvo la que ya tuviera el movimiento
+                  ...accountOptions(accounts, { onlySpendable: true, keepId: transaction?.accountId }),
+                ]}
+              />
+            </Field>
+            <Field label="Medio de pago">
+              <Select<PaymentMethod | ''>
+                aria-label="Medio de pago"
+                value={paymentMethod}
+                onChange={setPaymentMethod}
+                options={[{ value: '', label: '—' }, ...(Object.entries(paymentMethodLabels) as [PaymentMethod, string][]).map(([value, label]) => ({ value, label }))]}
+              />
+            </Field>
           </div>
-        )}
-      </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Cuenta">
-          <Select
-            aria-label="Cuenta"
-            value={accountId}
-            onChange={setAccountId}
-            options={[
-              { value: '', label: 'Sin cuenta' },
-              // Sin cuentas de dinero bloqueado (depositos, inversiones...), salvo la que ya tuviera el movimiento
-              ...accountOptions(accounts, { onlySpendable: true, keepId: transaction?.accountId }),
-            ]}
-          />
-        </Field>
-        <Field label="Medio de pago">
-          <Select<PaymentMethod | ''>
-            aria-label="Medio de pago"
-            value={paymentMethod}
-            onChange={setPaymentMethod}
-            options={[{ value: '', label: '—' }, ...(Object.entries(paymentMethodLabels) as [PaymentMethod, string][]).map(([value, label]) => ({ value, label }))]}
-          />
-        </Field>
-      </div>
+          {isBizum && (
+            <Field label={isIncome ? 'Remitente del Bizum' : 'Destinatario del Bizum'} className="animate-fade-in">
+              <Combobox
+                aria-label={isIncome ? 'Remitente del Bizum' : 'Destinatario del Bizum'}
+                maxLength={100}
+                placeholder={isIncome ? '¿Quién te lo ha enviado?' : '¿A quién se lo envías?'}
+                newLabel={isIncome ? 'Nuevo remitente' : 'Nuevo destinatario'}
+                value={counterparty}
+                onChange={setCounterparty}
+                options={counterpartyOptions}
+              />
+            </Field>
+          )}
 
-      {isBizum && (
-        <Field label={isIncome ? 'Remitente del Bizum' : 'Destinatario del Bizum'} className="animate-fade-in">
-          <Combobox
-            aria-label={isIncome ? 'Remitente del Bizum' : 'Destinatario del Bizum'}
-            maxLength={100}
-            placeholder={isIncome ? '¿Quién te lo ha enviado?' : '¿A quién se lo envías?'}
-            newLabel={isIncome ? 'Nuevo remitente' : 'Nuevo destinatario'}
-            value={counterparty}
-            onChange={setCounterparty}
-            options={counterpartyOptions}
-          />
-        </Field>
-      )}
-
-      {canReimburse && (
-        <Field label="¿Devuelve un gasto?" className="animate-fade-in">
-          <Select<string>
-            aria-label="Gasto que devuelve"
-            value={reimbursedId == null ? '' : String(reimbursedId)}
-            onChange={(v) => setReimbursedId(v ? Number(v) : null)}
-            options={[
-              { value: '', label: 'No, es un ingreso' },
-              ...reimbursable.map(({ expense, pending }) => ({
-                value: String(expense.id),
-                label: expense.description,
-                hint: `${formatDate(expense.transactionDate)} · quedan ${formatMoney(pending, expense.currency)} de ${formatMoney(expense.amount, expense.currency)}`,
-                icon: <Undo2 className="size-4 text-slate-500" />,
-              })),
-            ]}
-          />
-        </Field>
-      )}
-
-      </>
+          {canReimburse && (
+            <Field label="¿Devuelve un gasto?" className="animate-fade-in">
+              <Select<string>
+                aria-label="Gasto que devuelve"
+                value={reimbursedId == null ? '' : String(reimbursedId)}
+                onChange={(v) => setReimbursedId(v ? Number(v) : null)}
+                options={[
+                  { value: '', label: 'No, es un ingreso' },
+                  ...reimbursable.map(({ expense, pending }) => ({
+                    value: String(expense.id),
+                    label: expense.description,
+                    hint: `${formatDate(expense.transactionDate)} · quedan ${formatMoney(pending, expense.currency)} de ${formatMoney(expense.amount, expense.currency)}`,
+                    icon: <Undo2 className="size-4 text-slate-500" />,
+                  })),
+                ]}
+              />
+            </Field>
+          )}
+        </>
       )}
 
       {creating && (
-        <div className="space-y-4 rounded-2xl px-4 py-3 ring-1 ring-white/[0.08]">
-          <label className="flex cursor-pointer items-center justify-between gap-3">
+        <div className="space-y-4 rounded-2xl px-4 py-2.5 ring-1 ring-white/[0.08]">
+          <label className="flex min-h-8 cursor-pointer items-center justify-between gap-3">
             <span className="flex items-center gap-2 text-sm text-slate-200">
               <Repeat className="size-4 text-slate-400" />
               Se repite
@@ -435,13 +448,35 @@ export default function TransactionForm({ transaction, transfer, accounts, categ
         </div>
       )}
 
-      <Field label="Notas">
-        <textarea className={inputClass} rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </Field>
-
       <ErrorMessage error={error} />
       <FormActions onCancel={onCancel} saving={saving} />
     </form>
+  )
+}
+
+/** Grupo con titulo como Field, pero sin <label>: dentro hay varios botones, y un label los pulsaria al tocar el titulo. */
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label}>
+      <span className="mb-1.5 block text-[11px] font-semibold tracking-[0.12em] text-slate-400 uppercase">{label}</span>
+      {children}
+    </div>
+  )
+}
+
+/** Pastilla de opcion rapida (fecha, medio de pago), con buen tamaño para el dedo. */
+function QuickChip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className={`inline-flex h-10 shrink-0 items-center rounded-full px-4 text-sm transition-all active:scale-[0.97] ${
+        selected ? 'bg-primary-400/15 font-medium text-primary-100 ring-1 ring-primary-400/50' : 'text-slate-300 ring-1 ring-white/[0.1] hover:text-white hover:ring-white/25'
+      }`}
+    >
+      {children}
+    </button>
   )
 }
 

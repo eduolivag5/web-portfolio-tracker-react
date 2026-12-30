@@ -112,7 +112,7 @@ export const lockedAccountTypes: AccountType[] = ['DEPOSIT', 'INVESTMENT', 'BROK
  * INVESTMENT, PENSION y OTHER siguen existiendo en la API (para cuentas ya creadas) pero no se ofrecen:
  * las inversiones se registran como BROKER. Prestamos e hipotecas necesitan cuotas: aun no se ofrecen.
  */
-export const basicAccountTypes: AccountType[] = ['CHECKING', 'SAVINGS', 'DEPOSIT', 'HOUSING', 'SHARED', 'BROKER', 'CASH', 'CREDIT_CARD']
+export const basicAccountTypes: AccountType[] = ['CHECKING', 'SAVINGS', 'DEPOSIT', 'HOUSING', 'SHARED', 'BROKER', 'CASH']
 
 /** Cada cuanto se cobran los intereses (null: al vencimiento). */
 export const frequencyLabels: Record<Frequency, string> = {

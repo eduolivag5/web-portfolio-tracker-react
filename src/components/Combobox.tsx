@@ -122,7 +122,7 @@ export function Combobox({
         onFocus={() => !open && options.length > 0 && openList()}
         onClick={() => !open && openList()}
         onKeyDown={handleKeyDown}
-        className={`${inputClass} pr-9 ${open && rows.length > 0 ? 'bg-slate-950/80 ring-primary-400/50' : ''}`}
+        className={`${inputClass} pr-9 ${open && rows.length > 0 ? 'bg-zinc-950/80 ring-primary-400/50' : ''}`}
       />
       <button
         type="button"
@@ -147,7 +147,7 @@ export function Combobox({
             id={`${id}-list`}
             role="listbox"
             aria-label={ariaLabel}
-            className="fixed z-[70] animate-dropdown overflow-y-auto overscroll-contain rounded-xl bg-[#0f1524]/95 p-1 shadow-2xl ring-1 shadow-black/50 ring-white/10 backdrop-blur-xl"
+            className="fixed z-[70] animate-dropdown overflow-y-auto overscroll-contain rounded-xl bg-[#161618]/95 p-1 shadow-2xl ring-1 shadow-black/50 ring-white/10 backdrop-blur-xl"
             style={popoverStyle(position)}
           >
             {rows.map((row, i) => (

@@ -12,9 +12,9 @@ export function AppLogo({ className = 'size-9' }: { className?: string }) {
         </linearGradient>
       </defs>
       <rect width="32" height="32" rx="9" fill={`url(#${gradientId})`} />
-      <rect x="7.5" y="17" width="4.5" height="8" rx="2.25" fill="#060912" fillOpacity={0.55} />
-      <rect x="13.75" y="12.5" width="4.5" height="12.5" rx="2.25" fill="#060912" fillOpacity={0.78} />
-      <rect x="20" y="7" width="4.5" height="18" rx="2.25" fill="#060912" />
+      <rect x="7.5" y="17" width="4.5" height="8" rx="2.25" fill="#0a0a0b" fillOpacity={0.55} />
+      <rect x="13.75" y="12.5" width="4.5" height="12.5" rx="2.25" fill="#0a0a0b" fillOpacity={0.78} />
+      <rect x="20" y="7" width="4.5" height="18" rx="2.25" fill="#0a0a0b" />
     </svg>
   )
 }

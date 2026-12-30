@@ -243,7 +243,7 @@ export function DatePicker({
         onChange={(e) => handleType(e.target.value)}
         onBlur={handleBlur}
         onKeyDown={handleKeyDown}
-        className={`${inputClass} pl-10 tabular-nums ${invalid ? 'ring-rose-400/60 hover:ring-rose-400/60 focus:ring-rose-400/60' : open ? 'bg-slate-950/80 ring-primary-400/50' : ''}`}
+        className={`${inputClass} pl-10 tabular-nums ${invalid ? 'ring-rose-400/60 hover:ring-rose-400/60 focus:ring-rose-400/60' : open ? 'bg-zinc-950/80 ring-primary-400/50' : ''}`}
       />
       {/* Para que el formulario siga exigiendo la fecha si es obligatoria (validacion nativa) */}
       {required && (
@@ -264,7 +264,7 @@ export function DatePicker({
             ref={panelRef}
             role="dialog"
             aria-label={ariaLabel ?? 'Calendario'}
-            className="fixed z-[70] animate-dropdown overflow-y-auto overscroll-contain rounded-2xl bg-[#0f1524]/95 p-3 shadow-2xl ring-1 shadow-black/50 ring-white/10 backdrop-blur-xl select-none"
+            className="fixed z-[70] animate-dropdown overflow-y-auto overscroll-contain rounded-2xl bg-[#161618]/95 p-3 shadow-2xl ring-1 shadow-black/50 ring-white/10 backdrop-blur-xl select-none"
             style={{ ...popoverStyle(position), width: PANEL_WIDTH }}
             // Sin quitar el foco al boton: el teclado sigue funcionando
             onMouseDown={(e) => e.preventDefault()}

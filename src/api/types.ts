@@ -43,6 +43,8 @@ export interface Account {
   ownershipPercent?: number
   /** Tu parte del saldo actual. */
   ownedBalance?: number
+  /** Nombre de su tarjeta en Cartera (Apple Pay): los pagos con ella que llegan desde Atajos van a esta cuenta. */
+  walletCardName?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -62,6 +64,7 @@ export interface AccountRequest {
   monthlyPayment?: number | null
   notes?: string | null
   ownershipPercent?: number | null
+  walletCardName?: string | null
 }
 
 export interface Category {
