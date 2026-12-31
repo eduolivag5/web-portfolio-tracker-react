@@ -46,7 +46,7 @@ export function shiftMonth(month: string, delta: number): string {
 
 export function formatMonth(month: string): string {
   const [y, m] = month.split('-').map(Number)
-  const label = new Date(y, m - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })
+  const label = new Date(y, m - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }).replace(' de ', ' ') // "diciembre 2026", sin el "de"
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
@@ -186,10 +186,20 @@ export function formatQuantity(quantity: number): string {
   return quantity.toLocaleString('es-ES', { ...digitOptions(quantity, 0), useGrouping: 'always', roundingMode: 'trunc' })
 }
 
-/** Precio por unidad con 5 cifras como mucho: 87.234 $ / 1.234,5 € / 0,12345 €. */
+/**
+ * Precio por unidad con 5 cifras como mucho, contando el cero de delante: 87.234 $ / 1.234,5 € / 12,345 € / 0,1234 €.
+ * Solo los precios de menos de una diezmilesima (que con 4 decimales saldrian a 0) muestran sus 2 primeras cifras.
+ */
 export function formatPrice(price: number | null | undefined, currency = 'EUR'): string {
   if (price == null) return '—'
-  return new Intl.NumberFormat('es-ES', { style: 'currency', currency, useGrouping: 'always', ...digitOptions(price, 2) }).format(price)
+  const abs = Math.abs(price)
+  const options: Intl.NumberFormatOptions =
+    abs === 0
+      ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+      : abs < 0.0001
+        ? { maximumSignificantDigits: 2 }
+        : { minimumFractionDigits: 0, maximumFractionDigits: Math.max(0, MAX_DIGITS - Math.max(1, Math.floor(Math.log10(abs)) + 1)) }
+  return new Intl.NumberFormat('es-ES', { style: 'currency', currency, useGrouping: 'always', ...options }).format(price)
 }
 
 /** Porcentaje con signo: +2,35% / −1,20%. */

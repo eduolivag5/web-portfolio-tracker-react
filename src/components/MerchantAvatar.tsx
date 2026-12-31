@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { logoForeground, type MerchantLogo } from '../lib/merchants'
 
 /** Circulo con el logo de una marca (o sus iniciales) sobre su color. */
@@ -12,6 +13,15 @@ export function MerchantAvatar({
   textClassName?: string
 }) {
   const fg = logoForeground(logo)
+  // Imagen de public/logos; si no carga, se queda lo de siempre (logo dibujado o iniciales)
+  const [failed, setFailed] = useState<string | null>(null)
+  if (logo.image && failed !== logo.image) {
+    return (
+      <span className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-white ring-1 ring-white/10 ${className}`} title={logo.name}>
+        <img src={logo.image} alt={logo.name} loading="lazy" decoding="async" className="size-full object-cover" onError={() => setFailed(logo.image!)} />
+      </span>
+    )
+  }
   return (
     <span
       className={`grid shrink-0 place-items-center overflow-hidden rounded-full ring-1 ring-white/10 ${className}`}

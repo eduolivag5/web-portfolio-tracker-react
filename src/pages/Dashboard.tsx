@@ -1,19 +1,34 @@
-import { ArrowRight, ChartPie, LineChart, LogOut, Plus, ShieldCheck, Wallet } from 'lucide-react'
+import { ArrowRight, ChartPie, Eye, EyeOff, LineChart, LogOut, ShieldCheck, TrendingDown, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { accountsApi, categoriesApi, cryptoApi, netWorthApi, transactionsApi } from '../api/endpoints'
-import type { NetWorth, NetWorthEvolution } from '../api/types'
+import type { NetWorth, NetWorthEvolution, Transaction } from '../api/types'
 import { CashflowChart, CategoryDonut, NetWorthChart, type CashflowPoint, type Slice } from '../components/charts'
 import { AccountAvatar } from '../components/AccountAvatar'
 import TransactionList from '../components/TransactionList'
-import { BigNumber, Button, Delta, EmptyState, ErrorMessage, IconButton, Kpi, KpiStrip, Loading, LoadingRows, Modal, PageHeader, Section } from '../components/ui'
+import { Delta, EmptyState, ErrorMessage, IconButton, Kpi, KpiStrip, Loading, LoadingRows, Modal, PageHeader, Section, Skeleton } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { clearSession } from '../lib/auth'
-import { accountTypeLabels, currentMonth, formatMoney, formatPercent, isOthersAccount, isPartlyOwned, ownedBalance, formatMonth, formatMonthShort, monthRange, shiftMonth } from '../lib/format'
+import { accountTypeLabels, currentMonth, formatMoney, formatPercent, isOthersAccount, isPartlyOwned, ownedBalance, formatMonthShort, monthRange, shiftMonth } from '../lib/format'
 import { categoryColor, chartColors } from '../lib/theme'
 import TransactionForm from './TransactionForm'
 
 const MONTHS = 6
+
+const HIDE_KEY = 'portfolio.hideAmounts'
+
+/** Ocultar los importes del inicio (el ojo junto a "Patrimonio neto"): se recuerda en este dispositivo. */
+function useHiddenAmounts(): [boolean, (hidden: boolean) => void] {
+  const [hidden, setHidden] = useState(() => localStorage.getItem(HIDE_KEY) === '1')
+  return [
+    hidden,
+    (value: boolean) => {
+      setHidden(value)
+      if (value) localStorage.setItem(HIDE_KEY, '1')
+      else localStorage.removeItem(HIDE_KEY)
+    },
+  ]
+}
 
 /** Desglose del patrimonio bajo la cifra principal: solo las partes que tienen valor (las cuentas siempre). */
 function NetWorthBreakdown({ data }: { data: NetWorth }) {
@@ -25,8 +40,8 @@ function NetWorthBreakdown({ data }: { data: NetWorth }) {
   ].filter((p, i) => i === 0 || p.value !== 0)
 
   return (
-    <div className="mt-3 animate-fade-in">
-      <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
+    <div className="mt-5 animate-fade-in">
+      <div className="flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-sm">
         {parts.map((p) => {
           const content = (
             <>
@@ -49,7 +64,7 @@ function NetWorthBreakdown({ data }: { data: NetWorth }) {
         })}
       </div>
       {data.assetsWithoutPrice.length > 0 && (
-        <p className="mt-2 text-xs text-slate-500">Sin precio, no suman: {data.assetsWithoutPrice.join(', ')}</p>
+        <p className="mt-2 text-center text-xs text-slate-500">Sin precio, no suman: {data.assetsWithoutPrice.join(', ')}</p>
       )}
     </div>
   )
@@ -68,7 +83,8 @@ export default function Dashboard() {
   const month = currentMonth()
   const from = monthRange(shiftMonth(month, -(MONTHS - 1))).from
   const to = monthRange(month).to
-  const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<Transaction | null>(null)
+  const [hidden, setHidden] = useHiddenAmounts()
 
   // Cada bloque carga por separado: si uno falla, el resto se sigue mostrando
   // Patrimonio: cuentas + cripto + inversiones - deudas. Antes se ponen al dia los precios de cripto
@@ -94,7 +110,9 @@ export default function Dashboard() {
       expense: items.filter((t) => t.type === 'EXPENSE').reduce((s, t) => s + t.netAmount, 0),
     }
   })
+  // Gastos del mes actual (lo devuelto ya descontado), para la pastilla bajo el patrimonio
   const current = cashflow[MONTHS - 1]
+  const monthName = new Date().toLocaleDateString('es-ES', { month: 'long' })
   const previous = cashflow[MONTHS - 2]
   const prevLabel = previous.label
   const savings = current.income - current.expense
@@ -125,27 +143,97 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader
-        eyebrow={formatMonth(month)}
-        title="Resumen"
-        fab={{ label: 'Nuevo movimiento', onClick: () => setCreating(true) }}
+        title="Inicio"
         actions={
           <>
-            <Button icon={Plus} onClick={() => setCreating(true)}>
-              Nuevo movimiento
-            </Button>
             {/* En movil no hay barra lateral: seguridad y cerrar sesion van aqui */}
-            <IconButton icon={ShieldCheck} label="Seguridad" onClick={() => navigate('/seguridad')} className="lg:hidden" />
-            <IconButton icon={LogOut} label="Cerrar sesión" onClick={clearSession} className="lg:hidden" />
+            <IconButton variant="filled" icon={ShieldCheck} label="Seguridad" onClick={() => navigate('/seguridad')} className="lg:hidden" />
+            <IconButton variant="filled" icon={LogOut} label="Cerrar sesión" onClick={clearSession} className="lg:hidden" />
           </>
         }
       />
 
-      {/* Cifra principal */}
-      <div className="mb-8 animate-rise">
-        <p className="text-xs font-semibold tracking-[0.16em] text-slate-500 uppercase">Patrimonio total</p>
-        <BigNumber value={netWorth.data ? formatMoney(netWorth.data.netWorth) : netWorth.error ? '—' : undefined} />
-        {netWorth.data && <NetWorthBreakdown data={netWorth.data} />}
+      {/* Cifra principal, centrada */}
+      <div className="mb-10 flex animate-rise flex-col items-center text-center">
+        <button
+          type="button"
+          onClick={() => setHidden(!hidden)}
+          aria-pressed={hidden}
+          className="flex items-center gap-1.5 text-sm font-medium text-slate-400 transition-colors hover:text-slate-200"
+        >
+          Patrimonio neto
+          {hidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+          <span className="sr-only">{hidden ? 'Mostrar importes' : 'Ocultar importes'}</span>
+        </button>
+        {netWorth.data === undefined && !netWorth.error ? (
+          <span className="mt-3 flex h-14 items-center sm:h-16">
+            <Skeleton className="h-12 w-64 rounded-xl sm:h-14" />
+          </span>
+        ) : (
+          <p className="mt-2 animate-fade-in text-5xl font-semibold tracking-tighter text-white tabular-nums sm:text-6xl">
+            {netWorth.data ? (hidden ? '••••• €' : formatMoney(netWorth.data.netWorth)) : '—'}
+          </p>
+        )}
+        {txReady && (
+          <span className="mt-4 inline-flex animate-fade-in items-center gap-1.5 rounded-full bg-white/[0.05] px-3.5 py-1.5 text-sm text-slate-300 ring-1 ring-white/[0.07]">
+            <TrendingDown className="size-4 text-expense-text" />
+            <span className="font-semibold text-white tabular-nums">{hidden ? '•••' : formatMoney(current.expense)}</span> gastado en {monthName}
+          </span>
+        )}
+        {netWorth.data && !hidden && <NetWorthBreakdown data={netWorth.data} />}
         {netWorth.error != null && <p className="mt-2 text-sm text-rose-300">No se ha podido cargar el patrimonio.</p>}
+      </div>
+
+      <div className="mb-12 grid gap-x-8 gap-y-10 lg:grid-cols-3">
+        <section className="lg:col-span-2">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-lg font-semibold tracking-tight text-white">Actividad reciente</h2>
+            <SeeAll to="/movimientos" label="Ver todo" />
+          </div>
+          {transactions.loading && !transactions.data ? (
+            <LoadingRows rows={5} />
+          ) : list.length === 0 ? (
+            <EmptyState title="Aún no hay movimientos">Apunta el primero con el botón «+».</EmptyState>
+          ) : (
+            <TransactionList transactions={list} limit={8} grouped dayCards categories={categories.data} onEdit={setEditing} />
+          )}
+        </section>
+
+        <section>
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-lg font-semibold tracking-tight text-white">Cuentas</h2>
+            <SeeAll to="/cuentas" label="Gestionar" />
+          </div>
+          {accounts.loading && !accounts.data ? (
+            <LoadingRows rows={4} />
+          ) : accounts.error ? (
+            <ErrorMessage error={accounts.error} />
+          ) : !accounts.data?.length ? (
+            <EmptyState title="Sin cuentas" icon={Wallet} />
+          ) : (
+            <ul className="rounded-3xl bg-white/[0.03] px-5 py-1 ring-1 ring-white/[0.06]">
+              {/* De mayor a menor saldo; las deudas cuentan en negativo y quedan al final */}
+              {accounts.data
+                .filter((a) => !isOthersAccount(a))
+                .sort((a, b) => (b.liability ? -ownedBalance(b) : ownedBalance(b)) - (a.liability ? -ownedBalance(a) : ownedBalance(a)))
+                .map((a) => (
+                  <li key={a.id} className="flex items-center gap-3 border-b border-white/[0.05] py-3 last:border-0">
+                    <AccountAvatar account={a} className="size-9" iconClassName="size-4" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-slate-100">{a.name}</p>
+                      <p className="text-xs text-slate-500">
+                        {accountTypeLabels[a.type]}
+                        {isPartlyOwned(a) && ` · tu ${formatPercent(a.ownershipPercent!)}`}
+                      </p>
+                    </div>
+                    <span className="text-sm font-semibold text-white tabular-nums">
+                      {hidden ? '•••' : (a.liability ? '−' : '') + formatMoney(ownedBalance(a), a.currency)}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </section>
       </div>
 
       <KpiStrip className="mb-10">
@@ -211,62 +299,18 @@ export default function Dashboard() {
           )}
         </Section>
 
-        <Section title="Últimos movimientos" actions={<SeeAll to="/movimientos" label="Ver todos" />} className="lg:col-span-2">
-          {transactions.loading && !transactions.data ? (
-            <LoadingRows rows={6} />
-          ) : list.length === 0 ? (
-            <EmptyState title="Aún no hay movimientos">Registra el primero con «Nuevo movimiento».</EmptyState>
-          ) : (
-            <TransactionList transactions={list} limit={6} categories={categories.data} />
-          )}
-        </Section>
-
-        <Section title="Cuentas" actions={<SeeAll to="/cuentas" label="Gestionar" />}>
-          {accounts.loading && !accounts.data ? (
-            <LoadingRows rows={4} />
-          ) : accounts.error ? (
-            <ErrorMessage error={accounts.error} />
-          ) : !accounts.data?.length ? (
-            <EmptyState title="Sin cuentas" icon={Wallet} />
-          ) : (
-            <ul>
-              {/* De mayor a menor saldo; las deudas cuentan en negativo y quedan al final */}
-              {accounts.data
-                .filter((a) => !isOthersAccount(a))
-                .sort((a, b) => (b.liability ? -ownedBalance(b) : ownedBalance(b)) - (a.liability ? -ownedBalance(a) : ownedBalance(a)))
-                .map((a) => {
-                return (
-                  <li key={a.id} className="flex items-center gap-3 border-b border-white/[0.05] py-3 last:border-0">
-                    <AccountAvatar account={a} className="size-9" iconClassName="size-4" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-slate-100">{a.name}</p>
-                      <p className="text-xs text-slate-500">
-                        {accountTypeLabels[a.type]}
-                        {isPartlyOwned(a) && ` · tu ${formatPercent(a.ownershipPercent!)}`}
-                      </p>
-                    </div>
-                    <span className="text-sm font-semibold text-white tabular-nums">
-                      {a.liability && '−'}
-                      {formatMoney(ownedBalance(a), a.currency)}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </Section>
       </div>
 
-      {creating && (
-        <Modal title="Nuevo movimiento" onClose={() => setCreating(false)}>
+      {editing && (
+        <Modal title="Editar movimiento" onClose={() => setEditing(null)}>
           <TransactionForm
+            transaction={editing}
             accounts={accounts.data ?? []}
             categories={categories.data ?? []}
-            onCancel={() => setCreating(false)}
+            onCancel={() => setEditing(null)}
             onSaved={() => {
-              setCreating(false)
+              setEditing(null)
               transactions.reload()
-              evolution.reload()
             }}
           />
         </Modal>

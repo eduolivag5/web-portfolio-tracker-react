@@ -2,8 +2,8 @@ import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Pencil, Plus, 
 import { useState, type FormEvent } from 'react'
 import { categoriesApi, transactionsApi } from '../api/endpoints'
 import type { Category, TransactionType } from '../api/types'
-import { CategoryTreemap, type Slice } from '../components/charts'
-import { Button, Delta, EmptyState, ErrorMessage, Field, FormActions, IconButton, Loading, LoadingRows, Modal, PageHeader, Section, Segmented, Skeleton, Tabs } from '../components/ui'
+import { Donut, DonutAmount, type DonutSlice } from '../components/Donut'
+import { Button, Delta, EmptyState, ErrorMessage, Field, FormActions, IconButton, LoadingRows, Modal, PageHeader, Section, Segmented, Skeleton, Tabs } from '../components/ui'
 import { SwipeableRow, type SwipeAction } from '../components/SwipeableRow'
 import { useApi } from '../hooks/useApi'
 import { currentMonth, formatMoney, formatMonth, formatMonthShort, monthRange, shiftMonth } from '../lib/format'
@@ -66,15 +66,24 @@ export default function Categories() {
   const total = ranked.reduce((sum, r) => sum + r.amount, 0)
   const previousTotal = ranked.reduce((sum, r) => sum + r.previous, 0)
   const withAmount = ranked.filter((r) => r.amount > 0)
-  const top = withAmount[0]
 
   const colorOf = (r: Row) => (r.category ? categoryColor(r.category) : NO_CATEGORY_COLOR)
-  const slices: Slice[] = withAmount.map((r) => ({
+  const slices = withAmount.map((r) => ({
     key: String(r.category?.id ?? 'none'),
     name: r.category?.name ?? 'Sin categoría',
     value: r.amount,
     color: colorOf(r),
+    count: 1,
   }))
+  // Las 6 que mas pesan y el resto juntas en "Otras" (en el ranking de abajo estan todas)
+  const legend =
+    slices.length <= 7
+      ? slices
+      : [
+          ...slices.slice(0, 6),
+          { key: 'rest', name: 'Otras', value: slices.slice(6).reduce((sum, x) => sum + x.value, 0), color: NO_CATEGORY_COLOR, count: slices.length - 6 },
+        ]
+  const donutSlices: DonutSlice[] = legend.map((x) => ({ key: x.key, label: x.name, value: x.value, color: x.color }))
 
   const isExpense = type === 'EXPENSE'
   const prevLabel = formatMonthShort(shiftMonth(shownMonth, -1))
@@ -83,7 +92,6 @@ export default function Categories() {
   return (
     <>
       <PageHeader
-        eyebrow={formatMonth(month)}
         title="Categorías"
         fab={{ label: 'Nueva categoría', onClick: () => setEditing('new') }}
         actions={
@@ -127,53 +135,60 @@ export default function Categories() {
         <CategoriesSkeleton />
       ) : (
         <div className={`transition-opacity duration-200 ${stale ? 'opacity-50' : ''}`}>
-          {/* Cabecera: total del mes + mapa de rectangulos */}
-          <div className="mb-10 grid animate-rise items-stretch gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)]">
-            <div className="flex flex-col">
-              <p className="text-xs font-semibold tracking-[0.16em] text-slate-500 uppercase">{isExpense ? 'Gastado' : 'Ingresado'} en el mes</p>
-              <p className="mt-2 text-4xl font-semibold tracking-tighter text-white tabular-nums sm:text-5xl">{formatMoney(total)}</p>
-              <div className="mt-2">
-                <Delta current={total} previous={previousTotal} upIsGood={!isExpense} label={prevLabel} />
+          {/* Cabecera: donut con el reparto y el total en el centro; al lado, las categorias con su peso */}
+          <section className="animate-rise mb-10 rounded-3xl bg-white/[0.03] p-5 ring-1 ring-white/[0.06] sm:p-7">
+            {slices.length === 0 ? (
+              <div className="grid min-h-64 place-items-center">
+                <EmptyState title={`Sin ${isExpense ? 'gastos' : 'ingresos'} en ${formatMonth(shownMonth).toLowerCase()}`} icon={Tag} />
               </div>
+            ) : (
+              <div className="flex flex-col items-center gap-8 lg:flex-row lg:gap-12">
+                <Donut slices={donutSlices} total={total}>
+                  <p className="text-xs font-medium text-slate-500">{isExpense ? 'Gastado' : 'Ingresado'}</p>
+                  <DonutAmount text={formatMoney(total)} />
+                  <div className="mt-1">
+                    <Delta current={total} previous={previousTotal} upIsGood={!isExpense} label={prevLabel} />
+                  </div>
+                </Donut>
 
-              <dl className="mt-8 divide-y divide-white/[0.07] border-t border-white/[0.07] text-sm lg:mt-auto">
-                <div className="flex items-center justify-between py-3">
-                  <dt className="text-slate-500">Principal</dt>
-                  <dd className="flex items-center gap-2 font-medium text-slate-100">
-                    {top ? (
-                      <>
-                        <span className="size-2 rounded-full" style={{ backgroundColor: colorOf(top) }} />
-                        {top.category?.name ?? 'Sin categoría'}
-                        <span className="text-slate-500 tabular-nums">{Math.round((top.amount / total) * 100)}%</span>
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </dd>
+                <div className="w-full min-w-0 flex-1">
+                  <ul className="space-y-1">
+                    {legend.map((x) => (
+                      <li key={x.key} className="flex items-center gap-3 py-2">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-full" style={{ backgroundColor: tint(x.color, 0.14), color: x.color }}>
+                          {x.key === 'rest' ? <span className="text-xs font-semibold">+{x.count}</span> : <CategoryIcon name={x.name} className="size-4" strokeWidth={2} />}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline justify-between gap-3">
+                            <span className="truncate text-sm font-medium text-slate-100">{x.name}</span>
+                            <span className="shrink-0 text-sm font-semibold text-white tabular-nums">{formatMoney(x.value)}</span>
+                          </div>
+                          <div className="mt-1.5 flex items-center gap-2.5">
+                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+                              <div className="h-full rounded-full transition-[width] duration-700 ease-smooth" style={{ width: `${(x.value / total) * 100}%`, backgroundColor: x.color }} />
+                            </div>
+                            <span className="w-9 shrink-0 text-right text-xs text-slate-500 tabular-nums">{Math.round((x.value / total) * 100)}%</span>
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  <dl className="mt-4 flex gap-8 border-t border-white/[0.07] pt-4 text-sm">
+                    <div>
+                      <dt className="text-xs text-slate-500">Con movimientos</dt>
+                      <dd className="font-semibold text-slate-100 tabular-nums">
+                        {withAmount.filter((r) => r.category).length} de {ofType.length}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-500">Movimientos</dt>
+                      <dd className="font-semibold text-slate-100 tabular-nums">{ranked.reduce((sum, r) => sum + r.count, 0)}</dd>
+                    </div>
+                  </dl>
                 </div>
-                <div className="flex items-center justify-between py-3">
-                  <dt className="text-slate-500">Con movimientos</dt>
-                  <dd className="font-medium text-slate-100 tabular-nums">
-                    {withAmount.filter((r) => r.category).length} de {ofType.length}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between py-3">
-                  <dt className="text-slate-500">Movimientos</dt>
-                  <dd className="font-medium text-slate-100 tabular-nums">{ranked.reduce((s, r) => s + r.count, 0)}</dd>
-                </div>
-              </dl>
-            </div>
-
-            <div className="min-w-0">
-              {slices.length > 0 ? (
-                <CategoryTreemap slices={slices} height={300} />
-              ) : (
-                <div className="grid h-[300px] place-items-center rounded-2xl border border-dashed border-white/[0.08]">
-                  <EmptyState title={`Sin ${isExpense ? 'gastos' : 'ingresos'} en ${formatMonth(shownMonth).toLowerCase()}`} icon={Tag} />
-                </div>
-              )}
-            </div>
-          </div>
+              </div>
+            )}
+          </section>
 
           {/* Ranking */}
           <Section title="Ranking" subtitle={`${ranked.length} categorías`}>
@@ -241,18 +256,13 @@ export default function Categories() {
 function CategoriesSkeleton() {
   return (
     <div aria-busy>
-      <div className="mb-10 grid items-stretch gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)]">
-        <div className="flex flex-col">
-          <Skeleton className="h-3 w-32" />
-          <Skeleton className="mt-3 h-10 w-52 rounded-lg sm:h-12" />
-          <Skeleton className="mt-3 h-4 w-28" />
-          <div className="mt-8 space-y-5 border-t border-white/[0.07] pt-5 lg:mt-auto">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-full" />
-          </div>
+      <div className="mb-10 flex flex-col items-center gap-8 rounded-3xl bg-white/[0.03] p-5 ring-1 ring-white/[0.06] sm:p-7 lg:flex-row lg:gap-12">
+        <Skeleton className="size-64 shrink-0 rounded-full sm:size-72" />
+        <div className="w-full flex-1 space-y-5">
+          {Array.from({ length: 5 }, (_, i) => (
+            <Skeleton key={i} className="h-9 w-full rounded-xl" />
+          ))}
         </div>
-        <Loading className="h-[300px]" />
       </div>
       <Skeleton className="mb-6 h-5 w-24" />
       <LoadingRows rows={6} avatar="size-8" />
@@ -283,7 +293,7 @@ function RankRow({
 
   // Movil: deslizar a la izquierda para editar o borrar (y tocar la fila para editar)
   const actions: SwipeAction[] = [
-    ...(onEdit ? [{ key: 'edit', label: 'Editar', icon: Pencil, className: 'bg-primary-500 text-white', onClick: onEdit }] : []),
+    ...(onEdit ? [{ key: 'edit', label: 'Editar', icon: Pencil, className: 'bg-slate-600 text-white', onClick: onEdit }] : []),
     ...(onDelete ? [{ key: 'delete', label: 'Borrar', icon: Trash2, className: 'bg-loss text-white', onClick: onDelete }] : []),
   ]
 

@@ -16,6 +16,8 @@ export interface MerchantLogo {
   bg: string
   /** Color del logo o las iniciales; si se omite, blanco o casi negro segun lo claro que sea el fondo. */
   fg?: string
+  /** Imagen de public/logos (la pone merchantLogo cuando la marca no tiene un logo dibujado). */
+  image?: string
 }
 
 // De la mas especifica a la mas general (YouTube Music antes que YouTube, Uber Eats antes que Uber...)

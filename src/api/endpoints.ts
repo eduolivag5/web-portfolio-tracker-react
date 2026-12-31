@@ -31,7 +31,11 @@ import type {
   TrustedDeviceInfo,
   NetWorthEvolution,
   Transaction,
+  BudgetOverview,
+  BudgetRule,
+  BudgetRuleRequest,
   TransactionFilters,
+  TransactionGroup,
   TransactionRequest,
   TransactionType,
 } from './types'
@@ -119,6 +123,28 @@ export const transactionsApi = {
   remove: (id: number) => api.delete(`/api/transactions/${id}`),
   /** Devoluciones de un gasto, sean del mes que sean. */
   reimbursements: (id: number) => api.get<Transaction[]>(`/api/transactions/${id}/reimbursements`),
+}
+
+export const budgetPlanApi = {
+  overview: (months = 120) => api.get<BudgetOverview>('/api/budget-plan/overview', { months }),
+  rules: () => api.get<BudgetRule[]>('/api/budget-plan/rules'),
+  create: (data: BudgetRuleRequest) => api.post<BudgetRule>('/api/budget-plan/rules', data),
+  /** Cambia la cantidad desde este mes (los anteriores se quedan con la que tenian). */
+  updateAmount: (id: number, amount: number) => api.put<BudgetRule>(`/api/budget-plan/rules/${id}`, { amount }),
+  /** Deja de aplicar desde este mes. */
+  remove: (id: number) => api.delete(`/api/budget-plan/rules/${id}`),
+}
+
+export const groupsApi = {
+  list: () => api.get<TransactionGroup[]>('/api/transaction-groups'),
+  get: (id: number) => api.get<TransactionGroup>(`/api/transaction-groups/${id}`),
+  create: (name: string) => api.post<TransactionGroup>('/api/transaction-groups', { name }),
+  rename: (id: number, name: string) => api.put<TransactionGroup>(`/api/transaction-groups/${id}`, { name }),
+  remove: (id: number) => api.delete(`/api/transaction-groups/${id}`),
+  /** Mete los movimientos en el grupo (si estaban en otro, pasan a este). */
+  add: (id: number, transactionIds: number[]) => api.post<TransactionGroup>(`/api/transaction-groups/${id}/transactions`, { transactionIds }),
+  /** Saca los movimientos de su grupo. */
+  ungroup: (transactionIds: number[]) => api.post<void>('/api/transaction-groups/ungroup', { transactionIds }),
 }
 
 export const transfersApi = {

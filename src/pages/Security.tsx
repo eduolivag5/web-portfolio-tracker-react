@@ -28,7 +28,6 @@ export default function Security() {
   return (
     <>
       <PageHeader
-        eyebrow="Cuenta"
         title="Seguridad"
         description="Añade Face ID, Touch ID o Windows Hello como segundo paso del inicio de sesión: aunque alguien conozca tu contraseña, no podrá entrar sin tu dispositivo."
         actions={

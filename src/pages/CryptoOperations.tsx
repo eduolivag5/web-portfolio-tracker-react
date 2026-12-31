@@ -33,7 +33,7 @@ function formatByCurrency(totals: Map<string, number>): string {
 
 function monthTitle(iso: string): string {
   const [y, m] = iso.split('-').map(Number)
-  const label = new Date(y, m - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })
+  const label = new Date(y, m - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }).replace(' de ', ' ')
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
@@ -119,7 +119,6 @@ export default function CryptoOperations() {
         Resumen de cripto
       </Link>
       <PageHeader
-        eyebrow="Inversiones"
         title="Operaciones"
         fab={{ label: 'Nueva operación', onClick: newOperation }}
         actions={

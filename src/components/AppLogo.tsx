@@ -1,14 +1,14 @@
 import { useId } from 'react'
 
-/** Logo de la app: tres barras que crecen sobre un cuadrado azul (igual que public/favicon.svg). */
+/** Logo de la app: tres barras que crecen sobre un cuadrado verde (igual que public/favicon.svg). */
 export function AppLogo({ className = 'size-9' }: { className?: string }) {
   const gradientId = useId()
   return (
     <svg viewBox="0 0 32 32" className={`shrink-0 ${className}`} role="img" aria-label="Mis finanzas">
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#8eaaff" />
-          <stop offset="1" stopColor="#3457f0" />
+          <stop offset="0" stopColor="#6ee7a0" />
+          <stop offset="1" stopColor="#16a050" />
         </linearGradient>
       </defs>
       <rect width="32" height="32" rx="9" fill={`url(#${gradientId})`} />

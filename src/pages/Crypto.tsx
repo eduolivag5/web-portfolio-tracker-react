@@ -28,7 +28,7 @@ function CryptoSkeleton() {
         <Kpi label="No realizado" value={undefined} footer />
         <Kpi label="Últimas 24 h" value={undefined} footer />
       </KpiStrip>
-      <LoadingRows rows={5} avatar="size-10" />
+      <LoadingRows rows={5} avatar="size-7" />
     </div>
   )
 }
@@ -115,7 +115,6 @@ export default function Crypto() {
   return (
     <>
       <PageHeader
-        eyebrow="Inversiones"
         title="Cripto"
         fab={hasActivity ? { label: 'Nueva operación', onClick: () => setOperation({ picking: true, operating: null }) } : undefined}
         actions={
@@ -320,7 +319,7 @@ function HoldingsTable({
   const sortProps = { sort, onSort: setSort }
   // En tactil no hay columna de botones: las acciones salen deslizando la fila
   const columns =
-    'grid-cols-[2.5rem_minmax(0,1fr)_auto_4.5rem] lg:grid-cols-[2.5rem_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_4.5rem] pointer-coarse:grid-cols-[2.5rem_minmax(0,1fr)_auto] lg:pointer-coarse:grid-cols-[2.5rem_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)]'
+    'grid-cols-[1.75rem_minmax(0,1fr)_auto_4.5rem] lg:grid-cols-[1.75rem_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_4.5rem] pointer-coarse:grid-cols-[1.75rem_minmax(0,1fr)_auto] lg:pointer-coarse:grid-cols-[1.75rem_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)]'
   return (
     <div>
       {/* Movil: solo hay dos columnas visibles (moneda y valor con el beneficio debajo) */}
@@ -335,7 +334,7 @@ function HoldingsTable({
         <span />
         <SortHeader label="Moneda" sortKey="name" align="left" {...sortProps} />
         <SortHeader label="Precio · 24 h" sortKey="price" {...sortProps} />
-        <SortHeader label="Coste medio" sortKey="averageCost" {...sortProps} />
+        <SortHeader label="Precio medio" sortKey="averageCost" {...sortProps} />
         <SortHeader label="Valor" sortKey="value" {...sortProps} />
         <SortHeader label="Beneficio" sortKey="profit" {...sortProps} />
         <span className="pointer-coarse:hidden" />
@@ -362,8 +361,8 @@ function HoldingsTable({
                     : []
                 }
               >
-            <div className={`group grid items-center gap-x-4 rounded-2xl px-3 py-3.5 transition-colors hover:bg-white/[0.025] ${columns}`}>
-              <CryptoLogo symbol={h.symbol} cmcId={asset?.externalId} colorId={h.assetId} />
+            <div className={`group grid items-center gap-x-3 rounded-xl px-3 py-2 transition-colors hover:bg-white/[0.025] ${columns}`}>
+              <CryptoLogo symbol={h.symbol} cmcId={asset?.externalId} colorId={h.assetId} className="size-7" />
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-slate-100">
                   {h.name} <span className="font-medium text-slate-500">{h.symbol}</span>

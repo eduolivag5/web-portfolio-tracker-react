@@ -69,7 +69,7 @@ function maskTyping(raw: string, previous: string): string {
 }
 
 function monthLabel(iso: string, options: Intl.DateTimeFormatOptions): string {
-  const label = parse(iso).toLocaleDateString('es-ES', options)
+  const label = parse(iso).toLocaleDateString('es-ES', options).replace(' de ', ' ')
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
@@ -324,7 +324,7 @@ export function DatePicker({
                         onClick={() => choose(iso)}
                         className={`relative grid aspect-square place-items-center rounded-full text-sm tabular-nums transition-colors ${
                           selected
-                            ? 'bg-primary-500 font-semibold text-white shadow-[0_4px_14px_rgba(76,116,255,0.45)]'
+                            ? 'bg-primary-500 font-semibold text-white shadow-[0_4px_14px_rgba(34,192,99,0.4)]'
                             : disabled
                               ? 'cursor-not-allowed text-slate-700'
                               : focused

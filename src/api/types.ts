@@ -100,6 +100,23 @@ export interface Transaction {
   netAmount: number
   recurringTransactionId: number | null
   notes: string | null
+  /** Grupo en el que se ha metido a mano ("Viaje Alemania"). */
+  groupId: number | null
+  groupName: string | null
+}
+
+/** Grupo de movimientos elegidos a mano, con lo que suman. */
+export interface TransactionGroup {
+  id: number
+  name: string
+  /** Sin contar las devoluciones, que ya restan en su gasto. */
+  transactionCount: number
+  /** Gastos ya descontadas sus devoluciones. */
+  expenseTotal: number
+  incomeTotal: number
+  netTotal: number
+  firstDate: string | null
+  lastDate: string | null
 }
 
 export interface TransactionRequest {
@@ -260,6 +277,7 @@ export interface TransactionFilters {
   categoryId?: number
   accountId?: number
   paymentMethod?: PaymentMethod
+  groupId?: number
 }
 
 export interface CategoryTotal {
@@ -490,4 +508,76 @@ export interface Passkey {
   lastUsedAt: string | null
   /** Sincronizada entre dispositivos (p. ej. por iCloud Llavero). */
   synced: boolean
+}
+
+// ---------- Presupuesto (objetivos mensuales) ----------
+
+export type BudgetRuleKind = 'SAVINGS' | 'CATEGORY'
+
+/** Objetivo que se repite cada mes: ahorrar al menos `amount`, o gastar como mucho `amount` en una categoria. */
+export interface BudgetRule {
+  id: number
+  kind: BudgetRuleKind
+  categoryId: number | null
+  categoryName: string | null
+  categoryIcon: string | null
+  amount: number
+  /** 'yyyy-MM' */
+  startMonth: string
+  endMonth: string | null
+}
+
+export interface BudgetRuleRequest {
+  kind: BudgetRuleKind
+  categoryId?: number | null
+  amount: number
+  /** 'yyyy-MM'; por defecto, el mes actual (solo al crear). */
+  startMonth?: string | null
+}
+
+export interface BudgetCategoryStatus {
+  categoryId: number
+  categoryName: string
+  categoryIcon: string | null
+  limit: number
+  spent: number
+  /** Negativo si se ha pasado. */
+  remaining: number
+  exceeded: boolean
+}
+
+export interface BudgetMonthStatus {
+  /** 'yyyy-MM' */
+  month: string
+  income: number
+  expense: number
+  savings: number
+  savingsGoal: number | null
+  /** null si no tenia objetivo o si es el mes actual. */
+  savingsMet: boolean | null
+  categories: BudgetCategoryStatus[]
+  /** null si no tenia objetivos o si es el mes actual. */
+  allMet: boolean | null
+}
+
+export interface BudgetOverview {
+  /** Del mas antiguo al actual (incluido). */
+  months: BudgetMonthStatus[]
+  current: {
+    daysInMonth: number
+    /** Contando hoy. */
+    daysLeft: number
+    pendingIncome: number
+    pendingExpense: number
+    /** Ahorro a fin de mes si no se gasta nada mas que los recurrentes pendientes. */
+    projectedSavings: number
+    /** Lo que se puede gastar cumpliendo el objetivo de ahorro; negativo si ya no llega. */
+    canSpend: number
+    canSpendPerDay: number
+  }
+  streak: number
+  monthsEvaluated: number
+  monthsMet: number
+  averageSavings: number | null
+  averageExpense: number | null
 }

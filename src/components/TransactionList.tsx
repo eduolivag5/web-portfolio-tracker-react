@@ -1,5 +1,5 @@
-import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, ChevronDown, Pencil, Repeat, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, Check, ChevronDown, Pencil, Repeat, Tag, Trash2 } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import type { Category, Transaction, Transfer } from '../api/types'
 import { formatDate, formatDayHeading, formatMoney, paymentMethodLabels } from '../lib/format'
 import { transactionsApi } from '../api/endpoints'
@@ -18,8 +18,13 @@ interface Props {
   categories?: Category[]
   onEdit?: (t: Transaction) => void
   onDelete?: (t: Transaction) => void
+  /** Modo seleccion: cada movimiento lleva un circulo y tocarlo lo marca o desmarca (en vez de editarlo). */
+  selectedIds?: ReadonlySet<number>
+  onToggleSelect?: (t: Transaction) => void
   /** Agrupa por dia con cabeceras (si no, lista plana). */
   grouped?: boolean
+  /** Con grouped: cada dia en su propia tarjeta, que se puede plegar tocando la cabecera. */
+  dayCards?: boolean
   /** Muestra como mucho estos movimientos (contados ya sin las devoluciones, que van dentro de su gasto). */
   limit?: number
   /** Traspasos entre cuentas propias, que se mezclan por fecha con los movimientos (solo en la lista por dias). */
@@ -63,7 +68,7 @@ export function Amount({ t, className = '' }: { t: Transaction; className?: stri
   )
 }
 
-type RowProps = { t: Transaction } & Pick<Props, 'categories' | 'onEdit' | 'onDelete'>
+type RowProps = { t: Transaction; /** Botones de editar y borrar al pasar el raton (en las tarjetas por dia no, para que el importe quede alineado con el total del dia). */ inlineActions?: boolean } & Pick<Props, 'categories' | 'onEdit' | 'onDelete' | 'selectedIds' | 'onToggleSelect'>
 
 /** Recurrente previsto: atenuado y con borde discontinuo, porque aun no ha pasado. Tocarlo lleva a gestionarlo. */
 function PlannedRow({ p, onOpen }: { p: Planned; onOpen?: (p: Planned) => void }) {
@@ -111,7 +116,7 @@ function PlannedRow({ p, onOpen }: { p: Planned; onOpen?: (p: Planned) => void }
 /** Traspaso entre cuentas propias: ni ingreso ni gasto, en tono neutro y con las dos cuentas. */
 function TransferRow({ t, onEdit, onDelete }: { t: Transfer; onEdit?: (t: Transfer) => void; onDelete?: (t: Transfer) => void }) {
   const actions: SwipeAction[] = [
-    ...(onEdit ? [{ key: 'edit', label: 'Editar', icon: Pencil, className: 'bg-primary-500 text-white', onClick: () => onEdit(t) }] : []),
+    ...(onEdit ? [{ key: 'edit', label: 'Editar', icon: Pencil, className: 'bg-slate-600 text-white', onClick: () => onEdit(t) }] : []),
     ...(onDelete ? [{ key: 'delete', label: 'Borrar', icon: Trash2, className: 'bg-loss text-white', onClick: () => onDelete(t) }] : []),
   ]
   const content = (
@@ -150,8 +155,10 @@ function TransferRow({ t, onEdit, onDelete }: { t: Transfer; onEdit?: (t: Transf
   )
 }
 
-function Row({ t, categories, onEdit, onDelete }: RowProps) {
+function Row({ t, categories, onEdit, onDelete, selectedIds, onToggleSelect, inlineActions = true }: RowProps) {
   const [expanded, setExpanded] = useState(false)
+  const selecting = onToggleSelect !== undefined
+  const selected = selectedIds?.has(t.id) ?? false
   const category = categories?.find((c) => c.id === t.categoryId)
   const color = t.categoryId ? categoryColor(category ?? { id: t.categoryId, color: null }) : NO_CATEGORY_COLOR
   const meta = [t.categoryName ?? 'Sin categoría', t.accountName, paymentLabel(t)].filter(Boolean)
@@ -160,12 +167,24 @@ function Row({ t, categories, onEdit, onDelete }: RowProps) {
 
   // Movil: deslizar a la izquierda para editar o borrar (y tocar la fila para editar)
   const actions: SwipeAction[] = [
-    ...(onEdit ? [{ key: 'edit', label: 'Editar', icon: Pencil, className: 'bg-primary-500 text-white', onClick: () => onEdit(t) }] : []),
+    ...(onEdit ? [{ key: 'edit', label: 'Editar', icon: Pencil, className: 'bg-slate-600 text-white', onClick: () => onEdit(t) }] : []),
     ...(onDelete ? [{ key: 'delete', label: 'Borrar', icon: Trash2, className: 'bg-loss text-white', onClick: () => onDelete(t) }] : []),
   ]
 
   const content = (
-    <div className="group flex items-center gap-4 rounded-2xl px-3 py-3 transition-colors hover:bg-white/[0.025]">
+    <div
+      className={`group flex items-center gap-4 rounded-2xl px-3 py-3 transition-colors ${selected ? 'bg-primary-400/[0.07]' : 'hover:bg-white/[0.025]'}`}
+    >
+      {selecting && (
+        <span
+          aria-hidden
+          className={`grid size-5 shrink-0 place-items-center rounded-full transition-colors duration-150 ${
+            selected ? 'bg-primary-400 text-slate-950' : 'ring-2 ring-white/20'
+          }`}
+        >
+          {selected && <Check className="size-3.5" strokeWidth={3} />}
+        </span>
+      )}
       {/* Si la descripcion es de una marca conocida (Netflix, Mercadona...), su logo; si no, el icono de la categoria */}
       {logo ? (
         <MerchantAvatar logo={logo} />
@@ -180,11 +199,23 @@ function Row({ t, categories, onEdit, onDelete }: RowProps) {
           {t.recurringTransactionId != null && <Repeat className="size-3.5 shrink-0 text-slate-500" aria-label="Recurrente" />}
           <span className="truncate">{t.description}</span>
         </p>
-        <p className="mt-0.5 truncate text-xs text-slate-500">{meta.join(' · ')}</p>
+        <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-slate-500">
+          {t.groupName && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary-400/10 px-1.5 py-px font-medium text-primary-200">
+              <Tag className="size-3" />
+              {t.groupName}
+            </span>
+          )}
+          <span className="truncate">{meta.join(' · ')}</span>
+        </p>
         {reimbursed && (
           <button
             type="button"
-            onClick={() => setExpanded((v) => !v)}
+            onClick={(e) => {
+              // En modo seleccion, desplegar las devoluciones no marca el movimiento
+              e.stopPropagation()
+              setExpanded((v) => !v)
+            }}
             aria-expanded={expanded}
             className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-income-text/10 px-2 py-0.5 text-[11px] font-medium text-income-text transition-colors hover:bg-income-text/15"
           >
@@ -196,7 +227,7 @@ function Row({ t, categories, onEdit, onDelete }: RowProps) {
 
       <Amount t={t} className="text-sm" />
 
-      {(onEdit || onDelete) && (
+      {inlineActions && !selecting && (onEdit || onDelete) && (
         <div className="flex gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:hidden">
           {onEdit && <IconButton icon={Pencil} label="Editar" onClick={() => onEdit(t)} />}
           {onDelete && <IconButton icon={Trash2} label="Borrar" tone="danger" onClick={() => onDelete(t)} />}
@@ -207,7 +238,23 @@ function Row({ t, categories, onEdit, onDelete }: RowProps) {
 
   return (
     <li className="-mx-3">
-      {actions.length > 0 ? (
+      {selecting ? (
+        <div
+          role="checkbox"
+          aria-checked={selected}
+          tabIndex={0}
+          className="cursor-pointer select-none"
+          onClick={() => onToggleSelect(t)}
+          onKeyDown={(e) => {
+            if (e.key === ' ' || e.key === 'Enter') {
+              e.preventDefault()
+              onToggleSelect(t)
+            }
+          }}
+        >
+          {content}
+        </div>
+      ) : actions.length > 0 ? (
         <SwipeableRow actions={actions} onTap={onEdit && (() => onEdit(t))}>
           {content}
         </SwipeableRow>
@@ -277,6 +324,7 @@ type Item =
 export default function TransactionList({
   transactions,
   grouped = false,
+  dayCards = false,
   limit,
   transfers = [],
   onEditTransfer,
@@ -287,7 +335,7 @@ export default function TransactionList({
 }: Props) {
   // Las devoluciones van dentro de su gasto (se ven al desplegarlo): nunca salen como movimientos sueltos
   const shown = transactions.filter((t) => !isRefund(t)).slice(0, limit)
-  const row = (t: Transaction) => <Row key={t.id} t={t} {...rowProps} />
+  const row = (t: Transaction) => <Row key={t.id} t={t} {...rowProps} inlineActions={!dayCards} />
 
   if (!grouped) return <ul>{shown.map(row)}</ul>
 
@@ -308,12 +356,32 @@ export default function TransactionList({
   }
 
   return (
-    <div className="space-y-6">
+    <div className={dayCards ? 'space-y-3' : 'space-y-6'}>
       {days.map((day) => {
         // Los traspasos no cambian el total del dia: el dinero sigue siendo tuyo
         // (ni los previstos, que aun no han pasado)
         const net = day.items.reduce((sum, i) => (i.kind !== 'transaction' ? sum : sum + (i.t.type === 'INCOME' ? i.t.netAmount : -i.t.netAmount)), 0)
         const onlyPlanned = day.items.every((i) => i.kind === 'planned')
+        const list = (
+          <ul className={dayCards ? 'px-5 pb-2' : 'mt-1'}>
+            {day.items.map((i) =>
+              i.kind === 'transaction' ? (
+                row(i.t)
+              ) : i.kind === 'transfer' ? (
+                <TransferRow key={`transfer-${i.t.id}`} t={i.t} onEdit={onEditTransfer} onDelete={onDeleteTransfer} />
+              ) : (
+                <PlannedRow key={i.t.key} p={i.t} onOpen={onOpenPlanned} />
+              ),
+            )}
+          </ul>
+        )
+        if (dayCards) {
+          return (
+            <DayCard key={day.date} title={formatDayHeading(day.date)} net={onlyPlanned ? null : net}>
+              {list}
+            </DayCard>
+          )
+        }
         return (
           <section key={day.date}>
             {/* El total del dia se alinea con los importes (deja el hueco de los botones) */}
@@ -328,20 +396,45 @@ export default function TransactionList({
                 </span>
               )}
             </div>
-            <ul className="mt-1">
-              {day.items.map((i) =>
-                i.kind === 'transaction' ? (
-                  row(i.t)
-                ) : i.kind === 'transfer' ? (
-                  <TransferRow key={`transfer-${i.t.id}`} t={i.t} onEdit={onEditTransfer} onDelete={onDeleteTransfer} />
-                ) : (
-                  <PlannedRow key={i.t.key} p={i.t} onOpen={onOpenPlanned} />
-                ),
-              )}
-            </ul>
+            {list}
           </section>
         )
       })}
     </div>
+  )
+}
+
+/**
+ * Un dia en su tarjeta: cabecera con el dia, lo que suma (en el color de gasto o ingreso) y una flecha para plegarlo.
+ * Se pliega animando la altura (grid de 1fr a 0fr), sin medir nada.
+ */
+function DayCard({ title, net, children }: { title: string; net: number | null; children: ReactNode }) {
+  const [open, setOpen] = useState(true)
+  return (
+    <section className="rounded-3xl bg-white/[0.03] ring-1 ring-white/[0.06]">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-5 py-3.5 text-left"
+      >
+        {/* La flecha va delante del dia: asi el total queda en el mismo borde que los importes de debajo */}
+        <ChevronDown className={`size-4 shrink-0 text-slate-500 transition-transform duration-300 ease-smooth ${open ? '' : '-rotate-90'}`} />
+        <h3 className="flex-1 text-sm font-semibold text-white">{title}</h3>
+        {net === null ? (
+          <span className="text-xs text-slate-600">Previsto</span>
+        ) : (
+          <span className={`text-sm font-semibold tabular-nums ${net >= 0 ? 'text-income-text' : 'text-expense-text'}`}>
+            {net >= 0 ? '+' : '−'}
+            {formatMoney(Math.abs(net))}
+          </span>
+        )}
+      </button>
+      <div className={`grid transition-[grid-template-rows] duration-300 ease-smooth ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+        <div className="min-h-0 overflow-hidden" inert={!open}>
+          {children}
+        </div>
+      </div>
+    </section>
   )
 }

@@ -12,14 +12,12 @@ import {
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
-  Treemap,
   XAxis,
   YAxis,
-  type TreemapNode,
 } from 'recharts'
 import type { NetWorthEvolution, NetWorthPoint } from '../api/types'
 import { formatCompact, formatMoney } from '../lib/format'
-import { chartColors, textOn } from '../lib/theme'
+import { chartColors } from '../lib/theme'
 import { Segmented } from './ui'
 
 // Especificaciones comunes: barras finas con 4px redondeados arriba y rectas en la base,
@@ -163,12 +161,29 @@ export interface DailyPoint {
 }
 
 /** Una sola serie (gastos de cada dia) con la media diaria como linea de referencia. */
-export function DailyBars({ data }: { data: DailyPoint[] }) {
-  const average = data.length ? data.reduce((s, d) => s + d.value, 0) / data.length : 0
+export function DailyBars({
+  data,
+  average: givenAverage,
+  className = 'h-44',
+  tickLabel = (d: number) => (d === 1 || d % 5 === 0 ? String(d) : ''),
+  averageLabel = 'día',
+  seriesLabel = 'Gastos',
+}: {
+  data: DailyPoint[]
+  /** Media a marcar; por defecto, la de todos los dias. */
+  average?: number
+  className?: string
+  /** Texto del eje para cada punto (por defecto, el dia 1 y cada 5). */
+  tickLabel?: (day: number) => string
+  /** Unidad de la media ("Media 30 €/día"). */
+  averageLabel?: string
+  seriesLabel?: string
+}) {
+  const average = givenAverage ?? (data.length ? data.reduce((s, d) => s + d.value, 0) / data.length : 0)
   const ticks = niceTicks(Math.max(...data.map((d) => d.value)), 3)
 
   return (
-    <div className="h-44 -ml-2">
+    <div className={`-ml-2 ${className}`}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} barCategoryGap={2} margin={{ top: 18, right: 0, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} stroke={chartColors.grid} strokeWidth={1} />
@@ -178,7 +193,7 @@ export function DailyBars({ data }: { data: DailyPoint[] }) {
             tickLine={false}
             tick={axisTick}
             interval={0}
-            tickFormatter={(d: number) => (d === 1 || d % 5 === 0 ? String(d) : '')}
+            tickFormatter={tickLabel}
             dy={6}
           />
           <YAxis
@@ -194,7 +209,7 @@ export function DailyBars({ data }: { data: DailyPoint[] }) {
             cursor={{ fill: 'rgb(255 255 255 / 0.03)', radius: 4 }}
             content={({ active, payload }) => {
               const p = payload?.[0]?.payload as DailyPoint | undefined
-              return active && p ? <TooltipBox title={p.label} rows={[{ color: chartColors.expense, label: 'Gastos', value: formatMoney(p.value) }]} /> : null
+              return active && p ? <TooltipBox title={p.label} rows={[{ color: chartColors.expense, label: seriesLabel, value: formatMoney(p.value) }]} /> : null
             }}
           />
           <Bar dataKey="value" fill={chartColors.expense} maxBarSize={14} radius={[4, 4, 0, 0]} isAnimationActive={false} />
@@ -204,7 +219,7 @@ export function DailyBars({ data }: { data: DailyPoint[] }) {
               stroke={chartColors.reference}
               strokeWidth={1.5}
               strokeDasharray="6 4"
-              label={{ value: `Media ${formatMoney(average)}/día`, position: 'insideTopRight', fill: chartColors.reference, fontSize: 11, dy: -16 }}
+              label={{ value: `Media ${formatMoney(average)}/${averageLabel}`, position: 'insideTopRight', fill: chartColors.reference, fontSize: 11, dy: -16 }}
             />
           )}
         </BarChart>
@@ -286,57 +301,6 @@ export function CategoryDonut({ slices }: { slices: Slice[] }) {
   )
 }
 
-/**
- * Mapa de rectangulos: el area de cada categoria es proporcional a su importe.
- * El nombre y el importe solo se escriben dentro si caben; si no, quedan en el tooltip y en la tabla.
- */
-export function CategoryTreemap({ slices, height = 300 }: { slices: Slice[]; height?: number }) {
-  const data = topWithOther(slices, 8)
-  const total = data.reduce((sum, s) => sum + s.value, 0)
-
-  const renderTile = (node: TreemapNode) => {
-    if (node.depth !== 1) return <g />
-    const { x, y, width, height: h } = node
-    const color = String(node.color)
-    const ink = textOn(color)
-    const maxChars = Math.floor((width - 28) / 7.8)
-    const name = node.name.length > maxChars ? `${node.name.slice(0, Math.max(2, maxChars - 1))}…` : node.name
-    return (
-      <g>
-        {/* 1px a cada lado: 2px de hueco entre rectangulos contiguos */}
-        <rect x={x + 1} y={y + 1} width={Math.max(0, width - 2)} height={Math.max(0, h - 2)} rx={10} fill={color} />
-        {width > 80 && h > 44 && (
-          <text x={x + 14} y={y + 27} fill={ink} fontSize={13} fontWeight={600} fontFamily="inherit">
-            {name}
-          </text>
-        )}
-        {width > 110 && h > 66 && (
-          <text x={x + 14} y={y + 47} fill={ink} fillOpacity={0.8} fontSize={12} fontFamily="inherit">
-            {formatMoney(node.value)} · {Math.round((node.value / total) * 100)}%
-          </text>
-        )}
-      </g>
-    )
-  }
-
-  return (
-    <div style={{ height }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <Treemap data={data} dataKey="value" nameKey="name" aspectRatio={16 / 9} isAnimationActive={false} content={renderTile}>
-          <Tooltip
-            content={({ active, payload }) => {
-              const s = payload?.[0]?.payload as Slice | undefined
-              return active && s ? (
-                <TooltipBox rows={[{ color: s.color, label: s.name, value: `${formatMoney(s.value)} · ${Math.round((s.value / total) * 100)}%` }]} />
-              ) : null
-            }}
-          />
-        </Treemap>
-      </ResponsiveContainer>
-    </div>
-  )
-}
-
 // ---------- Barra de reparto (cuentas) ----------
 
 /** Barra horizontal apilada con hueco de 2px entre segmentos. Al pasar el raton muestra el segmento. */
@@ -377,7 +341,7 @@ export function AllocationBar({ items, noun = 'cuenta' }: { items: Slice[]; /** 
 
 // ---------- Evolucion del patrimonio con prevision ----------
 
-const NET_WORTH_COLOR = '#6b8cff' // primary-400: una sola serie, distinguida por el trazo (continuo / discontinuo)
+const NET_WORTH_COLOR = '#3fd67c' // primary-400: una sola serie, distinguida por el trazo (continuo / discontinuo)
 
 interface NetWorthDatum {
   label: string
@@ -492,7 +456,7 @@ export function NetWorthChart({ evolution }: { evolution: NetWorthEvolution }) {
                   const d = payload?.[0]?.payload as NetWorthDatum | undefined
                   if (!active || !d) return null
                   const [yy, mm] = d.date.split('-').map(Number)
-                  const title = d.label === 'Hoy' ? 'Hoy' : new Date(yy, mm - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })
+                  const title = d.label === 'Hoy' ? 'Hoy' : new Date(yy, mm - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }).replace(' de ', ' ')
                   if (d.kind === 'actual' && d.point) {
                     const p = d.point
                     return (

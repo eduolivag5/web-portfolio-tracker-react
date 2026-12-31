@@ -4,18 +4,18 @@
 @theme {
   --font-sans: "Sora Variable", ui-sans-serif, system-ui, sans-serif;
 
-  /* Color primario de la interfaz (azul vivo, #4c74ff en el 500). Cambiar aqui para cambiarlo en toda la web. */
-  --color-primary-50: #eef3ff;
-  --color-primary-100: #dbe4ff;
-  --color-primary-200: #bccdff;
-  --color-primary-300: #8eaaff;
-  --color-primary-400: #6b8cff;
-  --color-primary-500: #4c74ff;
-  --color-primary-600: #3457f0;
-  --color-primary-700: #2843d4;
-  --color-primary-800: #2538aa;
-  --color-primary-900: #243485;
-  --color-primary-950: #172052;
+  /* Color primario de la interfaz (verde vivo, #22c063 en el 500). Cambiar aqui para cambiarlo en toda la web. */
+  --color-primary-50: #ecfdf2;
+  --color-primary-100: #d1fadf;
+  --color-primary-200: #a6f4c3;
+  --color-primary-300: #6ee7a0;
+  --color-primary-400: #3fd67c;
+  --color-primary-500: #22c063;
+  --color-primary-600: #16a050;
+  --color-primary-700: #167d41;
+  --color-primary-800: #166337;
+  --color-primary-900: #14522f;
+  --color-primary-950: #052e17;
 
   /*
    * Ingresos y gastos. Azul y naranja (y no verde/rojo) porque se distinguen con daltonismo.

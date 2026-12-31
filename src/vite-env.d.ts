@@ -8,3 +8,9 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** Nombres de las imagenes de public/logos (ver publicLogos en vite.config.ts). */
+declare module 'virtual:public-logos' {
+  const files: string[]
+  export default files
+}

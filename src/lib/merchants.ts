@@ -1,3 +1,4 @@
+import logoFiles from 'virtual:public-logos'
 import { merchantLogos, type MerchantLogo } from './merchantLogos'
 
 export type { MerchantLogo }
@@ -22,6 +23,35 @@ function contains(text: string, word: string): boolean {
   return w.length >= 6 && !w.includes(' ') && text.includes(` ${w}`)
 }
 
+/** Imagenes de public/logos por nombre de archivo sin extension: "mercadona" -> "/logos/mercadona.png". */
+const logoImages = new Map(logoFiles.map((file) => [file.replace(/\.[^.]+$/, '').toLowerCase(), `/logos/${file}`]))
+
+/** "El Corte Inglés" -> "el-corte-ingles" (como se llaman los archivos de public/logos). */
+function slug(text: string): string {
+  return normalize(text).trim().replace(/ /g, '-')
+}
+
+/**
+ * Imagen de public/logos para una descripcion: la que se llama como la marca reconocida o, si no, como alguna de sus
+ * palabras o grupos de palabras ("Compra El Corte Inglés" -> el-corte-ingles.png). Gana el grupo mas largo.
+ */
+function findImage(text: string, brand: string | undefined): { src: string; name: string } | undefined {
+  if (brand) {
+    const src = logoImages.get(slug(brand))
+    if (src) return { src, name: brand }
+  }
+  const words = text.trim().split(' ').filter(Boolean)
+  for (let size = Math.min(3, words.length); size >= 1; size--) {
+    for (let i = 0; i + size <= words.length; i++) {
+      const key = words.slice(i, i + size).join('-')
+      if (key.replace(/-/g, '').length < 3) continue
+      const src = logoImages.get(key)
+      if (src) return { src, name: words.slice(i, i + size).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') }
+    }
+  }
+  return undefined
+}
+
 const cache = new Map<string, MerchantLogo | null>()
 
 /**
@@ -39,7 +69,15 @@ export function merchantLogo(...texts: (string | null | undefined)[]): MerchantL
         if ((!best || word.length > best.length) && contains(text, word)) best = { logo, length: word.length }
       }
     }
-    cache.set(key, best?.logo ?? null)
+    // Si la marca tiene logo dibujado, ese; si no (solo iniciales, o ninguna marca), una imagen de public/logos si la hay
+    const drawn = best && (best.logo.path || best.logo.parts)
+    const image = drawn ? undefined : findImage(text, best?.logo.name)
+    if (image) {
+      const base: MerchantLogo = best?.logo ?? { name: image.name, words: [], bg: '#ffffff', text: image.name.charAt(0).toUpperCase() }
+      cache.set(key, { ...base, image: image.src })
+    } else {
+      cache.set(key, best?.logo ?? null)
+    }
   }
   return cache.get(key) ?? undefined
 }

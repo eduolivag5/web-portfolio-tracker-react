@@ -17,7 +17,7 @@ export function TransactionRow({ transaction: t, asset, onEdit, onDelete }: { tr
       <SwipeableRow
         onTap={onEdit}
         actions={[
-          { key: 'edit', label: 'Editar', icon: Pencil, className: 'bg-primary-500 text-white', onClick: onEdit },
+          { key: 'edit', label: 'Editar', icon: Pencil, className: 'bg-slate-600 text-white', onClick: onEdit },
           { key: 'delete', label: 'Borrar', icon: Trash2, className: 'bg-loss text-white', onClick: onDelete },
         ]}
       >

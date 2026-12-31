@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, CircleAlert, Inbox, Plus, X, type LucideIcon } from 'lucide-react'
+import { ArrowRight, ArrowDownRight, ArrowLeft, ArrowUpRight, CircleAlert, Inbox, Plus, X, type LucideIcon } from 'lucide-react'
 import {
   createContext,
   useCallback,
@@ -51,20 +51,29 @@ export function IconButton({
   icon: Icon,
   label,
   tone = 'default',
+  variant = 'ghost',
   className = '',
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { icon: LucideIcon; label: string; tone?: 'default' | 'danger' }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  icon: LucideIcon
+  label: string
+  tone?: 'default' | 'danger'
+  /** filled: circulo relleno mas grande, para las acciones de cabecera. */
+  variant?: 'ghost' | 'filled'
+}) {
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
       {...props}
-      className={`grid size-8 place-items-center rounded-full text-slate-500 transition-colors hover:bg-white/5 ${
-        tone === 'danger' ? 'hover:text-rose-400' : 'hover:text-slate-100'
-      } ${className}`}
+      className={`grid place-items-center rounded-full transition-[background-color,color,transform] ${
+        variant === 'filled'
+          ? 'size-10 bg-white/[0.06] text-slate-300 ring-1 ring-white/[0.08] hover:bg-white/[0.1] active:scale-95'
+          : 'size-8 text-slate-500 hover:bg-white/5'
+      } ${tone === 'danger' ? 'hover:text-rose-400' : 'hover:text-slate-100'} ${className}`}
     >
-      <Icon className="size-4" />
+      <Icon className={variant === 'filled' ? 'size-[18px]' : 'size-4'} />
     </button>
   )
 }
@@ -83,13 +92,11 @@ const COMPACT_TITLE_PX = { mobile: 16, desktop: 17 }
  * Con `fab`, cuando los botones de la cabecera se van por arriba aparece un boton "+" flotante abajo a la derecha.
  */
 export function PageHeader({
-  eyebrow,
   title,
   description,
   actions,
   fab,
 }: {
-  eyebrow?: string
   title: string
   description?: ReactNode
   actions?: ReactNode
@@ -140,7 +147,6 @@ export function PageHeader({
       </div>
     <header ref={headerRef} className="mb-8 flex flex-wrap items-end justify-between gap-6">
       <div>
-        {eyebrow && <p className="mb-2 text-xs font-semibold tracking-[0.18em] text-primary-300 uppercase">{eyebrow}</p>}
         {/* Reserva el sitio y lo leen los lectores de pantalla; lo que se ve es la copia de la capa sticky, que es la que se anima */}
         <h1 ref={titleRef} className="text-3xl font-semibold tracking-tight text-white opacity-0 sm:text-4xl">
           {title}
@@ -759,8 +765,33 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 }
 
 /** Pie estandar de los formularios en panel: queda fijo abajo mientras se desplaza el formulario. */
-export function FormActions({ onCancel, saving, submitLabel = 'Guardar' }: { onCancel: () => void; saving: boolean; submitLabel?: string }) {
+export function FormActions({
+  onCancel,
+  saving,
+  submitLabel = 'Guardar',
+  wide = false,
+}: {
+  onCancel: () => void
+  saving: boolean
+  submitLabel?: string
+  /** Un solo boton de guardar a todo lo ancho (para cerrar ya esta la X del modal). */
+  wide?: boolean
+}) {
   const requestClose = useContext(ModalCloseContext)
+  if (wide) {
+    return (
+      <div className="sticky bottom-0 z-10 -mx-5 mt-4 -mb-[calc(1.75rem+env(safe-area-inset-bottom))] bg-(--panel)/90 px-5 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur sm:-mx-7 sm:mt-7 sm:px-7 sm:pt-4 sm:pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+        <button
+          type="submit"
+          disabled={saving}
+          className="group flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary-400 text-[15px] font-semibold text-slate-950 transition-[background-color,transform] hover:bg-primary-300 active:scale-[0.98] disabled:opacity-60"
+        >
+          {saving ? 'Guardando…' : submitLabel}
+          {!saving && <ArrowRight className="size-4 transition-transform duration-300 ease-smooth group-hover:translate-x-0.5" strokeWidth={2.5} />}
+        </button>
+      </div>
+    )
+  }
   return (
     <div className="sticky bottom-0 z-10 -mx-5 mt-5 -mb-[calc(1.75rem+env(safe-area-inset-bottom))] flex justify-end gap-2 border-t border-white/[0.07] bg-(--panel)/90 px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur sm:-mx-7 sm:mt-7 sm:px-7 sm:pt-4 sm:pb-[calc(1rem+env(safe-area-inset-bottom))]">
       <Button variant="ghost" onClick={() => (requestClose ? requestClose(onCancel) : onCancel())}>

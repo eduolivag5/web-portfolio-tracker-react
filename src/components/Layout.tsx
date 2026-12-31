@@ -1,5 +1,5 @@
-import { ArrowLeftRight, Bitcoin, LayoutDashboard, LogOut, ShieldCheck, Wallet } from 'lucide-react'
-import { Suspense, useLayoutEffect } from 'react'
+import { ArrowLeftRight, Bitcoin, House, LogOut, PiggyBank, Plus, ShieldCheck, Wallet } from 'lucide-react'
+import { Suspense, lazy, useLayoutEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { useLiveSync } from '../hooks/useLiveSync'
 import { clearSession } from '../lib/auth'
@@ -7,19 +7,25 @@ import { AppLogo } from './AppLogo'
 import { Loading } from './ui'
 
 const links = [
-  { to: '/', label: 'Resumen', icon: LayoutDashboard },
+  { to: '/', label: 'Inicio', icon: House },
   { to: '/movimientos', label: 'Movimientos', icon: ArrowLeftRight },
   { to: '/cuentas', label: 'Cuentas', icon: Wallet },
   { to: '/cripto', label: 'Cripto', icon: Bitcoin },
 ]
 
+/** Solo en la barra lateral del PC: en movil la barra de abajo tiene 2 + boton + 2 y se llega desde Movimientos. */
+const desktopLinks = [{ to: '/presupuesto', label: 'Presupuesto', icon: PiggyBank }]
+
 /** Paginas que no estan en el menu y cuelgan de Movimientos: con ellas abiertas, se marca Movimientos. */
-const underTransactions = ['/recurrentes', '/categorias']
+const underTransactions = ['/recurrentes', '/categorias', '/grupos']
+
+const NewTransactionModal = lazy(() => import('./NewTransactionModal'))
 
 export default function Layout() {
   const { pathname } = useLocation()
   // Con la web abierta, los datos se actualizan solos si cambian en la API (cada 30 s)
   useLiveSync()
+  const [adding, setAdding] = useState(false)
 
   // Al cambiar de pagina se empieza arriba, sin animar el scroll (el smooth del CSS es para lo demas)
   useLayoutEffect(() => {
@@ -32,11 +38,22 @@ export default function Layout() {
       <aside className="sticky top-0 z-40 hidden h-screen w-60 shrink-0 border-r border-white/[0.07] bg-[#0a0a0b]/85 backdrop-blur-xl lg:block">
         <div className="flex h-full flex-col">
           <div className="flex items-center gap-3 px-6 pt-8 pb-10">
-            <AppLogo className="size-9 drop-shadow-[0_4px_16px_rgba(76,116,255,0.45)]" />
+            <AppLogo className="size-9 drop-shadow-[0_4px_16px_rgba(34,192,99,0.4)]" />
             <div className="leading-tight">
               <p className="font-semibold tracking-tight text-white">Mis finanzas</p>
               <p className="text-[11px] text-slate-500">Control de presupuesto</p>
             </div>
+          </div>
+
+          <div className="px-3 pb-5">
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-primary-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition-[background-color,transform] hover:bg-primary-300 active:scale-[0.98]"
+            >
+              <Plus className="size-4" strokeWidth={2.5} />
+              Nuevo movimiento
+            </button>
           </div>
 
           <nav className="flex flex-col gap-1 px-3">
@@ -60,6 +77,24 @@ export default function Layout() {
                   </>
                   )
                 }}
+              </NavLink>
+            ))}
+            {desktopLinks.map(({ to, label, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) =>
+                  `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm whitespace-nowrap transition-colors ${
+                    isActive ? 'bg-white/[0.06] font-semibold text-white' : 'font-medium text-slate-400 hover:text-slate-100'
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <Icon className={`size-[18px] ${isActive ? 'text-primary-300' : 'text-slate-500 group-hover:text-slate-300'}`} strokeWidth={isActive ? 2.25 : 2} />
+                    {label}
+                  </>
+                )}
               </NavLink>
             ))}
           </nav>
@@ -93,7 +128,7 @@ export default function Layout() {
       </aside>
 
       {/* En movil: arriba se respeta el area segura (notch) y abajo queda hueco para la barra de navegacion */}
-      <main className="min-w-0 flex-1 px-5 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-8 lg:px-12 lg:py-10">
+      <main className="min-w-0 flex-1 px-5 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-8 lg:px-12 lg:py-10">
         <div key={pathname} className="mx-auto max-w-7xl animate-page-in">
           {/* Mientras llega el codigo de la pagina (solo la primera vez que se abre) */}
           <Suspense fallback={<Loading className="h-64" />}>
@@ -102,41 +137,63 @@ export default function Layout() {
         </div>
       </main>
 
-      <MobileNav />
+      <MobileNav onAdd={() => setAdding(true)} />
+
+      {adding && (
+        <Suspense fallback={null}>
+          <NewTransactionModal onClose={() => setAdding(false)} />
+        </Suspense>
+      )}
     </div>
   )
 }
 
-/** Navegacion inferior en movil: los mismos menus que en PC; el de Resumen lleva el logo de la web. */
-function MobileNav() {
+/**
+ * Navegacion inferior en movil: una pastilla flotante solo con iconos (el nombre va en aria-label) y, en el centro,
+ * el boton "+" para apuntar un movimiento desde cualquier pagina. El icono activo va dentro de un circulo.
+ */
+function MobileNav({ onAdd }: { onAdd: () => void }) {
   const { pathname } = useLocation()
+  const half = links.length / 2
+  const item = ({ to, label, icon: Icon }: (typeof links)[number]) => (
+    <NavLink key={to} to={to} end={to === '/'} aria-label={label} title={label} className="group grid place-items-center">
+      {({ isActive: active }) => {
+        const isActive = active || (to === '/movimientos' && [...underTransactions, '/presupuesto'].some((p) => pathname.startsWith(p)))
+        return (
+          <span
+            className={`grid size-11 place-items-center rounded-full transition-[background-color,transform] duration-300 ease-smooth group-active:scale-90 ${
+              isActive ? 'bg-white/[0.1]' : ''
+            }`}
+          >
+            <Icon
+              className={`size-[22px] transition-colors duration-300 ${isActive ? 'text-white' : 'text-slate-500'}`}
+              strokeWidth={isActive ? 2.25 : 1.9}
+            />
+          </span>
+        )
+      }}
+    </NavLink>
+  )
+
   return (
     <nav
       aria-label="Navegación principal"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-[#0a0a0b]/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+      className="fixed inset-x-0 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-4 lg:hidden"
     >
-      <div className="mx-auto grid max-w-lg px-2" style={{ gridTemplateColumns: `repeat(${links.length}, minmax(0, 1fr))` }}>
-        {links.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} end={to === '/'} className="group flex flex-col items-center gap-1 pt-2.5 pb-2 text-[10.5px] font-medium">
-            {({ isActive: active }) => {
-              const isActive = active || (to === '/movimientos' && underTransactions.some((p) => pathname.startsWith(p)))
-              return (
-              <>
-                <span
-                  className={`grid h-8 w-14 place-items-center rounded-full transition-colors duration-300 ${isActive ? 'bg-primary-500/15' : 'group-active:bg-white/[0.06]'}`}
-                >
-                  {to === '/' ? (
-                    <AppLogo className={`size-[22px] transition-[filter,opacity] duration-300 ${isActive ? '' : 'opacity-60 grayscale'}`} />
-                  ) : (
-                    <Icon className={`size-[21px] transition-colors duration-300 ${isActive ? 'text-primary-300' : 'text-slate-500'}`} strokeWidth={isActive ? 2.25 : 1.9} />
-                  )}
-                </span>
-                <span className={`transition-colors duration-300 ${isActive ? 'font-semibold text-white' : 'text-slate-500'}`}>{label}</span>
-              </>
-              )
-            }}
-          </NavLink>
-        ))}
+      <div className="grid w-full max-w-sm grid-cols-5 items-center rounded-full bg-[#161618]/90 px-2 py-2 shadow-[0_12px_40px_-10px_rgba(0,0,0,0.8)] ring-1 ring-white/[0.08] backdrop-blur-xl">
+        {links.slice(0, half).map(item)}
+        <div className="grid place-items-center">
+          <button
+            type="button"
+            onClick={onAdd}
+            aria-label="Nuevo movimiento"
+            title="Nuevo movimiento"
+            className="grid size-12 place-items-center rounded-full bg-primary-400 text-slate-950 shadow-[0_6px_20px_-4px_rgba(34,192,99,0.55)] transition-transform duration-200 ease-smooth active:scale-90"
+          >
+            <Plus className="size-6" strokeWidth={2.5} />
+          </button>
+        </div>
+        {links.slice(half).map(item)}
       </div>
     </nav>
   )

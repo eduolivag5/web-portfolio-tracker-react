@@ -1,13 +1,14 @@
-import { History, Pencil, Plus, Trash2, UserRound, Wallet } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
-import { accountsApi } from '../api/endpoints'
+import { Bitcoin, ChevronDown, ChevronRight, History, Landmark, Pencil, PiggyBank, Plus, Trash2, TrendingUp, UserRound, Wallet, type LucideIcon } from 'lucide-react'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { accountsApi, cryptoApi, netWorthApi } from '../api/endpoints'
 import type { Account, AccountRequest, AccountType, Frequency } from '../api/types'
 import { AccountAvatar } from '../components/AccountAvatar'
-import { AllocationBar } from '../components/charts'
 import { DatePicker } from '../components/DatePicker'
+import { Donut, DonutAmount, type DonutSlice } from '../components/Donut'
 import { Select } from '../components/Select'
 import { SwipeableRow } from '../components/SwipeableRow'
-import { BigNumber, Button, EmptyState, ErrorMessage, Field, FormActions, IconButton, LoadingRows, Modal, PageHeader, Section } from '../components/ui'
+import { Button, EmptyState, ErrorMessage, Field, FormActions, IconButton, LoadingRows, Modal, PageHeader, Section } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import {
   accountTypeLabels,
@@ -31,14 +32,17 @@ import { accountTypeIcon } from '../lib/theme'
 
 export default function Accounts() {
   const accounts = useApi(['accounts', { onlyActive: false }], () => accountsApi.list())
-  const total = useApi(['accounts', 'total'], () => accountsApi.totalBalance())
+  // Mismos datos (y cache) que el inicio: cripto e inversiones para el reparto del patrimonio
+  const netWorth = useApi(['net-worth', 'current'], async () => {
+    await cryptoApi.refreshPrices().catch(() => null)
+    return netWorthApi.current()
+  })
   const [editing, setEditing] = useState<Account | 'new' | null>(null)
   const [recording, setRecording] = useState<Account | null>(null)
   const [actionError, setActionError] = useState<unknown>()
 
   function reload() {
     accounts.reload()
-    total.reload()
   }
 
   async function handleDelete(a: Account) {
@@ -56,21 +60,37 @@ export default function Accounts() {
   // Las cuentas de otras personas (tu parte 0 %) salen al final y apagadas, pero no suman en el total
   const others = list.filter((a) => a.active && isOthersAccount(a))
   const mine = list.filter((a) => a.active && !isOthersAccount(a))
-  // Orden: las que tienen saldo; despues, apagadas, las vacias y las de otras personas
-  const rows = [...mine.filter((a) => !isDimmed(a)), ...mine.filter(isDimmed), ...others]
+  // Por grupos; dentro, las que tienen saldo y despues, apagadas, las vacias y las de otras personas
+  const groups = accountGroups.map((g) => {
+    const inGroup = (a: Account) => g.types.includes(a.type)
+    const own = mine.filter(inGroup)
+    return {
+      ...g,
+      rows: [...own.filter((a) => !isDimmed(a)), ...own.filter(isDimmed), ...others.filter(inGroup)],
+      total: own.reduce((sum, a) => sum + (a.liability ? -ownedBalance(a) : ownedBalance(a)), 0),
+    }
+  }).filter((g) => g.rows.length > 0)
   // Color de cada cuenta: el de su banco (en tonos distintos si hay varias del mismo) o uno de la paleta
   const colors = accountBrandColors(list)
   const inactive = list.filter((a) => !a.active)
   // (si quedara alguna cuenta antigua de deuda, resta)
   const mineTotal = mine.reduce((sum, a) => sum + (a.liability ? -ownedBalance(a) : ownedBalance(a)), 0)
-  const positive = mine.filter((a) => !a.liability && ownedBalance(a) > 0)
+  const crypto = netWorth.data?.crypto ?? 0
+  const investments = netWorth.data?.investments ?? 0
+  // Reparto del patrimonio: grupos de cuentas, cripto y fondos/acciones (solo lo que tiene valor)
+  const slices: DonutSlice[] = [
+    ...groups.map((g) => ({ key: g.key, label: g.label, value: g.total, color: g.color })),
+    { key: 'crypto', label: 'Cripto', value: crypto, color: CRYPTO_COLOR },
+    { key: 'investments', label: 'Fondos y acciones', value: investments, color: INVESTMENTS_COLOR },
+  ].filter((x) => x.value > 0)
+  const grandTotal = mineTotal + crypto + investments
+  const sliceTotal = slices.reduce((sum, x) => sum + x.value, 0)
 
   const rowProps = { onEdit: (a: Account) => setEditing(a), onRecord: (a: Account) => setRecording(a), onDelete: handleDelete }
 
   return (
     <>
       <PageHeader
-        eyebrow="Patrimonio"
         title="Cuentas"
         fab={{ label: 'Nueva cuenta', onClick: () => setEditing('new') }}
         actions={
@@ -79,11 +99,6 @@ export default function Accounts() {
           </Button>
         }
       />
-
-      <div className="mb-10 animate-rise">
-        <p className="text-xs font-semibold tracking-[0.16em] text-slate-500 uppercase">Saldo total</p>
-        <BigNumber value={total.data ? formatMoney(total.data.totalBalance) : total.error ? '—' : undefined} />
-      </div>
 
 
       {actionError != null && (
@@ -102,24 +117,71 @@ export default function Accounts() {
         </EmptyState>
       ) : (
         <div className="space-y-10">
-          {positive.length > 0 && (
-            <Section title="Reparto del saldo">
-              <AllocationBar
-                items={positive.map((a) => ({ key: String(a.id), name: a.name, value: ownedBalance(a), color: colors.get(a.id) ?? '#8fb4ff' }))}
-              />
-            </Section>
-          )}
+          {/* Patrimonio: donut con el reparto y el total en el centro */}
+          <section className="animate-rise">
+            <div className="flex flex-col items-center gap-6 sm:flex-row sm:gap-10">
+              <Donut slices={slices} total={sliceTotal}>
+                <p className="text-xs font-medium text-slate-500">Patrimonio neto</p>
+                {netWorth.data === undefined && !netWorth.error ? (
+                  <span className="mt-1 h-7 w-28 animate-pulse rounded-lg bg-white/[0.06]" />
+                ) : (
+                  <DonutAmount text={formatMoney(grandTotal)} />
+                )}
+              </Donut>
+              <ul className="flex w-full flex-wrap justify-center gap-2 sm:flex-col sm:justify-start">
+                {slices.map((x) => (
+                  <li key={x.key} className="flex items-center gap-2 rounded-full bg-white/[0.04] py-1.5 pr-3.5 pl-2.5 text-sm ring-1 ring-white/[0.06] sm:w-full sm:rounded-2xl sm:py-2.5">
+                    <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: x.color }} />
+                    <span className="text-slate-300 sm:flex-1">{x.label}</span>
+                    <span className="font-semibold text-white tabular-nums">{Math.round((x.value / sliceTotal) * 100)} %</span>
+                    <span className="hidden w-28 text-right text-slate-400 tabular-nums sm:inline">{formatMoney(x.value)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
 
-          <Section title="Cuentas" subtitle={`${mine.length} · ${formatMoney(mineTotal)}`}>
-            <AccountTable accounts={rows} total={mineTotal} colors={colors} {...rowProps} />
-            <button
-              type="button"
-              onClick={() => setEditing('new')}
-              className="mt-2 inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium text-slate-500 transition-colors hover:bg-white/[0.04] hover:text-primary-300"
-            >
-              <Plus className="size-4" /> Añadir cuenta
-            </button>
-          </Section>
+          <section>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-semibold tracking-tight text-white">Tus cuentas</h2>
+              <button
+                type="button"
+                onClick={() => setEditing('new')}
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-primary-300 transition-colors hover:bg-white/[0.04] hover:text-primary-200"
+              >
+                <Plus className="size-3.5" /> Añadir
+              </button>
+            </div>
+            <div className="space-y-3">
+              {groups.map((g, i) => (
+                <GroupCard
+                  key={g.key}
+                  icon={g.icon}
+                  color={g.color}
+                  title={g.label}
+                  subtitle={`${g.rows.length} ${g.rows.length === 1 ? 'cuenta' : 'cuentas'}`}
+                  value={g.total}
+                  share={sliceTotal > 0 && g.total > 0 ? (g.total / sliceTotal) * 100 : 0}
+                  defaultOpen={i === 0}
+                >
+                  <div className="px-5 pb-2">
+                    <AccountTable accounts={g.rows} total={g.total} colors={colors} {...rowProps} />
+                  </div>
+                </GroupCard>
+              ))}
+              {crypto > 0 && (
+                <GroupCard
+                  icon={Bitcoin}
+                  color={CRYPTO_COLOR}
+                  title="Cripto"
+                  subtitle="Ver tu cartera"
+                  value={crypto}
+                  share={sliceTotal > 0 ? (crypto / sliceTotal) * 100 : 0}
+                  to="/cripto"
+                />
+              )}
+            </div>
+          </section>
 
           {inactive.length > 0 && (
             <Section title="Inactivas">
@@ -191,7 +253,7 @@ function AccountTable({
               onTap={() => onEdit(a)}
               actions={[
                 { key: 'record', label: 'Saldo', icon: History, className: 'bg-gain text-white', onClick: () => onRecord(a) },
-                { key: 'edit', label: 'Editar', icon: Pencil, className: 'bg-primary-500 text-white', onClick: () => onEdit(a) },
+                { key: 'edit', label: 'Editar', icon: Pencil, className: 'bg-slate-600 text-white', onClick: () => onEdit(a) },
                 { key: 'delete', label: 'Borrar', icon: Trash2, className: 'bg-loss text-white', onClick: () => onDelete(a) },
               ]}
             >
@@ -248,6 +310,87 @@ function AccountTable({
         )
       })}
     </ul>
+  )
+}
+
+/** Grupos de cuentas por tipo, en este orden. Color de cada uno en el donut y en su barra. */
+const accountGroups: { key: string; label: string; icon: LucideIcon; color: string; types: AccountType[] }[] = [
+  { key: 'liquidity', label: 'Liquidez', icon: Wallet, color: '#3fd67c', types: ['CHECKING', 'SAVINGS', 'REMUNERATED', 'SHARED', 'CASH'] },
+  { key: 'term', label: 'Ahorro a plazo', icon: PiggyBank, color: '#8fb4ff', types: ['DEPOSIT', 'HOUSING'] },
+  { key: 'invest', label: 'Inversión', icon: TrendingUp, color: '#f5a400', types: ['INVESTMENT', 'BROKER', 'PENSION'] },
+  { key: 'other', label: 'Otras', icon: Landmark, color: '#94a3b8', types: ['OTHER', 'LOAN', 'MORTGAGE', 'CREDIT_CARD'] },
+]
+const CRYPTO_COLOR = '#ff6a1a'
+const INVESTMENTS_COLOR = '#a48bff'
+
+
+/**
+ * Tarjeta de un grupo: icono, nombre, barra con su peso en el patrimonio y total. Se despliega para ver sus cuentas
+ * (animando la altura) o, con `to`, lleva a otra pagina.
+ */
+function GroupCard({
+  icon: Icon,
+  color,
+  title,
+  subtitle,
+  value,
+  share,
+  defaultOpen = false,
+  to,
+  children,
+}: {
+  icon: LucideIcon
+  color: string
+  title: string
+  subtitle: string
+  value: number
+  share: number
+  defaultOpen?: boolean
+  to?: string
+  children?: ReactNode
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  const header = (
+    <>
+      <span className="grid size-11 shrink-0 place-items-center rounded-full" style={{ backgroundColor: `${color}22`, color }}>
+        <Icon className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="truncate text-[15px] font-semibold text-white">{title}</span>
+          <span className="text-[15px] font-semibold whitespace-nowrap text-white tabular-nums">{formatMoney(value)}</span>
+        </span>
+        <span className="mt-2 flex items-center gap-2.5">
+          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.07]">
+            <span className="block h-full rounded-full transition-[width] duration-700 ease-smooth" style={{ width: `${Math.min(100, Math.max(0, share))}%`, backgroundColor: color }} />
+          </span>
+          <span className="w-10 text-right text-xs text-slate-500 tabular-nums">{Math.round(share)} %</span>
+        </span>
+        <span className="mt-1 block text-xs text-slate-500">{subtitle}</span>
+      </span>
+    </>
+  )
+
+  if (to) {
+    return (
+      <Link to={to} className="flex items-center gap-4 rounded-3xl bg-white/[0.03] px-5 py-4 ring-1 ring-white/[0.06] transition-colors hover:bg-white/[0.05]">
+        {header}
+        <ChevronRight className="size-4 shrink-0 text-slate-500" />
+      </Link>
+    )
+  }
+  return (
+    <section className="rounded-3xl bg-white/[0.03] ring-1 ring-white/[0.06]">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center gap-4 px-5 py-4 text-left">
+        {header}
+        <ChevronDown className={`size-4 shrink-0 text-slate-500 transition-transform duration-300 ease-smooth ${open ? 'rotate-180' : ''}`} />
+      </button>
+      <div className={`grid transition-[grid-template-rows] duration-300 ease-smooth ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+        <div className="min-h-0 overflow-hidden" inert={!open}>
+          <div className="border-t border-white/[0.05]">{children}</div>
+        </div>
+      </div>
+    </section>
   )
 }
 

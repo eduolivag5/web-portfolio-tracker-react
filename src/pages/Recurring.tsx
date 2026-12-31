@@ -110,7 +110,6 @@ export default function Recurring() {
   return (
     <>
       <PageHeader
-        eyebrow="Movimientos"
         title="Recurrentes"
         fab={{ label: 'Nuevo recurrente', onClick: () => setEditing('new') }}
         description="Lo que se repite: se apunta solo en cada fecha."
@@ -239,7 +238,7 @@ function FixedRow({
                   onClick: () => onToggle(item),
                 },
               ]),
-          { key: 'edit', label: 'Editar', icon: Pencil, className: 'bg-primary-500 text-white', onClick: () => onEdit(item) },
+          { key: 'edit', label: 'Editar', icon: Pencil, className: 'bg-slate-600 text-white', onClick: () => onEdit(item) },
           { key: 'delete', label: 'Borrar', icon: Trash2, className: 'bg-loss text-white', onClick: () => onDelete(item) },
         ]}
       >

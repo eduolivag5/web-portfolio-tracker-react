@@ -233,7 +233,7 @@ export default function Login() {
     <main className="flex min-h-dvh flex-col items-center px-5 pt-[calc(2.5rem+env(safe-area-inset-top))] pb-10 sm:justify-center sm:py-10">
       <div className="w-full max-w-sm animate-page-in">
         <div className="mb-6 flex flex-col items-center gap-3 text-center sm:mb-8 sm:gap-4">
-          <AppLogo className="size-12 drop-shadow-[0_4px_16px_rgba(76,116,255,0.45)] sm:size-14" />
+          <AppLogo className="size-12 drop-shadow-[0_4px_16px_rgba(34,192,99,0.4)] sm:size-14" />
           <div>
             <h1 className="text-xl font-semibold tracking-tight text-white">Mis finanzas</h1>
             <p className="mt-1 text-sm text-slate-500">{mode === 'loading' ? '\u00a0' : subtitle}</p>
