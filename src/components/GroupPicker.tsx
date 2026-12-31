@@ -1,6 +1,7 @@
 import { Check, Plus, Tag, Unlink } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { groupsApi } from '../api/endpoints'
+import { queries } from '../api/queries'
 import type { Transaction } from '../api/types'
 import { useApi } from '../hooks/useApi'
 import { formatMoney } from '../lib/format'
@@ -13,7 +14,7 @@ import { ErrorMessage, FormActions, LoadingRows } from './ui'
  * grupo, tambien se pueden sacar de el.
  */
 export default function GroupPicker({ transactions, onDone, onCancel }: { transactions: Transaction[]; onDone: () => void; onCancel: () => void }) {
-  const groups = useApi(['transaction-groups'], () => groupsApi.list())
+  const groups = useApi(...queries.groups())
   // Si todos estan ya en el mismo grupo, sale marcado
   const current = transactions.every((t) => t.groupId != null && t.groupId === transactions[0]?.groupId) ? transactions[0].groupId : null
   const [choice, setChoice] = useState<number | 'new' | null>(current)

@@ -353,6 +353,9 @@ export interface CryptoAsset {
   priceCurrency: string
   priceUpdatedAt: string | null
   notes: string | null
+  /** Precio por unidad al que se quiere vender (en `targetPriceCurrency`); null sin objetivo. */
+  targetPrice: number | null
+  targetPriceCurrency: string | null
 }
 
 export interface CryptoAssetRequest {
@@ -580,4 +583,168 @@ export interface BudgetOverview {
   monthsMet: number
   averageSavings: number | null
   averageExpense: number | null
+}
+
+// ---------- Evolucion de la cartera de cripto ----------
+
+export interface CryptoEvolutionPoint {
+  /** 'yyyy-MM-dd' */
+  date: string
+  /** Valor de la cartera ese dia. */
+  value: number
+  /** Todo lo aportado hasta ese dia (suma de las compras). */
+  contributed: number
+  /** Todo lo retirado hasta ese dia (suma de lo cobrado en ventas). */
+  withdrawn: number
+}
+
+export interface CryptoEvolution {
+  currency: string
+  points: CryptoEvolutionPoint[]
+  /** Monedas sin historico de precios (se valoran al precio actual). */
+  withoutHistory: string[]
+}
+
+// ---------- Inversiones: acciones, ETF y fondos ----------
+
+export type InvestmentAssetType = 'STOCK' | 'ETF' | 'MUTUAL_FUND' | 'BOND' | 'OTHER'
+
+export interface InvestmentAsset {
+  id: number
+  symbol: string
+  isin: string | null
+  name: string
+  type: InvestmentAssetType
+  /** Moneda de cotizacion. */
+  currency: string
+  currentPrice: number | null
+  priceUpdatedAt: string | null
+  notes: string | null
+  /** Simbolo en Yahoo Finance: con el, el precio se actualiza solo. */
+  priceSymbol: string | null
+  /** Variacion del precio en la ultima sesion, en %. */
+  dayChangePercent: number | null
+  targetPrice: number | null
+  targetPriceCurrency: string | null
+}
+
+export interface InvestmentHolding {
+  assetId: number
+  symbol: string
+  name: string
+  type: InvestmentAssetType
+  quantity: number
+  /** Coste de lo que queda (en `currency`). */
+  costBasis: number
+  /** Coste medio por titulo, en `priceCurrency`. */
+  averageCost: number | null
+  currentPrice: number | null
+  currentValue: number | null
+  unrealizedProfitLoss: number | null
+  realizedProfitLoss: number
+  netDividends: number
+  /** Moneda de los importes. */
+  currency: string
+  totalInvested: number
+  totalSoldProceeds: number
+  totalProfitLoss: number | null
+  /** Moneda del precio y del coste medio (la de cotizacion). */
+  priceCurrency: string
+  dayChangePercent: number | null
+}
+
+export type InvestmentTransactionType = 'BUY' | 'SELL' | 'DIVIDEND' | 'SPLIT'
+
+export interface InvestmentTransaction {
+  id: number
+  assetId: number
+  assetSymbol: string
+  type: InvestmentTransactionType
+  quantity: number | null
+  pricePerUnit: number | null
+  grossAmount: number | null
+  fee: number | null
+  tax: number | null
+  currency: string
+  /** 'yyyy-MM-dd' */
+  transactionDate: string
+  accountId: number | null
+  accountName: string | null
+  notes: string | null
+}
+
+export interface InvestmentTransactionRequest {
+  assetId: number
+  type: InvestmentTransactionType
+  quantity: number | null
+  pricePerUnit: number | null
+  grossAmount: number | null
+  fee: number | null
+  tax: number | null
+  transactionDate: string
+  accountId: number | null
+  notes: string | null
+}
+
+export interface MarketSearchResult {
+  /** Simbolo en Yahoo Finance. */
+  symbol: string
+  name: string
+  type: InvestmentAssetType
+  exchange: string | null
+  /** Id del activo si ya esta dado de alta. */
+  assetId: number | null
+}
+
+export interface InvestmentPriceRefresh {
+  quotes: { assetId: number; symbol: string; price: number; changePercent: number | null; currency: string }[]
+  notLinked: string[]
+  refreshedAt: string
+}
+
+// ---------- Compras y ventas recurrentes ----------
+
+export type TradeSide = 'BUY' | 'SELL'
+
+export interface RecurringInvestment {
+  id: number
+  cryptoAssetId: number | null
+  investmentAssetId: number | null
+  symbol: string
+  name: string
+  /** 'CRYPTO' o el tipo de la accion o fondo. */
+  assetType: 'CRYPTO' | InvestmentAssetType
+  /** Id de CoinMarketCap (logo de las cripto). */
+  externalId: string | null
+  side: TradeSide
+  amount: number | null
+  quantity: number | null
+  currency: string
+  fee: number | null
+  platform: string | null
+  frequency: Frequency
+  startDate: string
+  endDate: string | null
+  nextDate: string | null
+  lastGeneratedDate: string | null
+  active: boolean
+  /** Por que se paro sola. */
+  lastError: string | null
+  notes: string | null
+}
+
+export interface RecurringInvestmentRequest {
+  cryptoAssetId: number | null
+  investmentAssetId: number | null
+  side: TradeSide
+  amount: number | null
+  quantity: number | null
+  currency: string | null
+  fee: number | null
+  platform: string | null
+  frequency: Frequency
+  startDate: string
+  endDate: string | null
+  active: boolean
+  notes: string | null
 }

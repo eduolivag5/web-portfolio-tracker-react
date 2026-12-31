@@ -15,6 +15,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { ApiError } from '../api/client'
+import { Flash } from './Flash'
 
 // ---------- Botones ----------
 
@@ -399,10 +400,16 @@ export function Kpi({
   value,
   marker,
   footer,
+  icon,
+  flash,
 }: {
   label: string
   /** Sin valor (undefined), el indicador esta cargando: se muestran huecos en lugar de cifras. */
   value: string | undefined
+  /** Numero que se vigila: si sube, el valor se resalta en verde un momento; si baja, en rojo. */
+  flash?: number | null
+  /** Algo delante del valor (p. ej. el logo de una moneda). */
+  icon?: ReactNode
   /** Color de la marca que acompaña a la etiqueta (identifica la serie en los graficos). */
   marker?: string
   footer?: ReactNode
@@ -424,7 +431,10 @@ export function Kpi({
         </>
       ) : (
         <>
-          <p className="mt-1.5 animate-fade-in text-xl font-semibold tracking-tight text-white tabular-nums sm:text-2xl">{value}</p>
+          <p className="mt-1.5 flex min-w-0 animate-fade-in items-center gap-2 text-xl font-semibold tracking-tight text-white tabular-nums sm:text-2xl">
+            {icon}
+            <span className="-mx-1 truncate px-1">{flash !== undefined ? <Flash value={flash}>{value}</Flash> : value}</span>
+          </p>
           {footer && <div className="mt-1.5 animate-fade-in">{footer}</div>}
         </>
       )}

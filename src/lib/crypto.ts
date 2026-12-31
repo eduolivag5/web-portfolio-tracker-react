@@ -73,6 +73,20 @@ export function totalPl(h: CryptoHolding): number {
   return h.totalProfitLoss ?? h.realizedProfitLoss
 }
 
+/**
+ * Precio objetivo de venta pasado a la moneda de `price` (el precio actual tal como se muestra) y cuanto tiene que
+ * multiplicarse el precio actual para llegar a el. null sin objetivo, sin precio o sin tipo de cambio.
+ */
+export function targetProgress(
+  asset: Pick<CryptoAsset, 'targetPrice' | 'targetPriceCurrency'> | undefined,
+  price: { value: number | null; currency: string },
+  usdRate: number | null,
+): { target: number; multiplier: number } | null {
+  if (!asset || asset.targetPrice == null || price.value == null || price.value <= 0) return null
+  const target = convertPrice(asset.targetPrice, asset.targetPriceCurrency ?? price.currency, price.currency, usdRate)
+  return target == null ? null : { target, multiplier: target / price.value }
+}
+
 export function operationsLabel(n: number): string {
   return `${n} ${n === 1 ? 'operación' : 'operaciones'}`
 }

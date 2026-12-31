@@ -1,7 +1,8 @@
 import { ArrowLeft, ListChecks, Pencil, Trash2, Unlink } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { accountsApi, categoriesApi, groupsApi, transactionsApi } from '../api/endpoints'
+import { groupsApi, transactionsApi } from '../api/endpoints'
+import { queries } from '../api/queries'
 import type { Category, Transaction, TransactionGroup } from '../api/types'
 import { SelectionAction, SelectionBar } from '../components/SelectionBar'
 import TransactionList from '../components/TransactionList'
@@ -20,8 +21,8 @@ export default function GroupDetail() {
   const navigate = useNavigate()
   const group = useApi(['transaction-groups', id], () => groupsApi.get(id))
   const transactions = useApi(['transactions', 'group', id], () => transactionsApi.list({ groupId: id }))
-  const accounts = useApi(['accounts', { onlyActive: true }], () => accountsApi.list(true))
-  const categories = useApi(['categories'], () => categoriesApi.list())
+  const accounts = useApi(...queries.accounts(true))
+  const categories = useApi(...queries.categories())
   const [editing, setEditing] = useState<Transaction | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [selecting, setSelecting] = useState(false)

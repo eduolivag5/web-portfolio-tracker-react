@@ -1,10 +1,11 @@
 import { Check, Flame, Pencil, PiggyBank, Plus, Target, Trash2, X as XIcon } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { budgetPlanApi, categoriesApi } from '../api/endpoints'
+import { budgetPlanApi } from '../api/endpoints'
+import { queries } from '../api/queries'
 import type { BudgetCategoryStatus, BudgetMonthStatus, BudgetOverview, BudgetRule, BudgetRuleKind, Category } from '../api/types'
 import CategoryIcon from '../components/CategoryIcon'
 import { Select } from '../components/Select'
-import { Button, EmptyState, ErrorMessage, Field, FormActions, IconButton, Loading, Modal, PageHeader } from '../components/ui'
+import { Button, EmptyState, ErrorMessage, Field, FormActions, IconButton, Modal, PageHeader, Skeleton } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { currentMonth, formatMoney, formatMonth, formatMonthShort, shiftMonth } from '../lib/format'
 import { inputClass } from '../lib/styles'
@@ -18,9 +19,9 @@ type Editing = { kind: BudgetRuleKind; rule?: BudgetRule }
  * se puede gastar todavia) y que meses se cumplieron.
  */
 export default function Budget() {
-  const overview = useApi(['budget-plan', 'overview'], () => budgetPlanApi.overview())
+  const overview = useApi(...queries.budgetOverview())
   const rules = useApi(['budget-plan', 'rules'], () => budgetPlanApi.rules())
-  const categories = useApi(['categories'], () => categoriesApi.list())
+  const categories = useApi(...queries.categories())
   const [editing, setEditing] = useState<Editing | null>(null)
   const [actionError, setActionError] = useState<unknown>()
 
@@ -53,7 +54,7 @@ export default function Budget() {
       {overview.error ? (
         <ErrorMessage error={overview.error} />
       ) : !data || !now || !rules.data ? (
-        <Loading className="h-80" />
+        <BudgetSkeleton />
       ) : (
         <div className="space-y-10">
           <ThisMonth
@@ -593,4 +594,51 @@ function RuleForm({ editing, categories, onSaved, onCancel }: { editing: Editing
 /** Importe con signo: "+412,50 €" o "−80,00 €". */
 function signed(value: number): string {
   return `${value < 0 ? '−' : value > 0 ? '+' : ''}${formatMoney(Math.abs(value))}`
+}
+
+/** Hueco mientras carga, con la forma de la pagina: este mes, limites por categoria e historial. */
+function BudgetSkeleton() {
+  return (
+    <div className="space-y-10" aria-busy>
+      <section className="rounded-3xl bg-white/[0.03] p-6 ring-1 ring-white/[0.06] sm:p-7">
+        <div className="flex flex-col gap-8 lg:flex-row lg:justify-between">
+          <div>
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="mt-3 h-12 w-56 rounded-xl sm:h-14" />
+            <Skeleton className="mt-3 h-4 w-52" />
+          </div>
+          <div className="w-full lg:max-w-sm">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="mt-3 h-7 w-40 rounded-lg" />
+            <Skeleton className="mt-4 h-2.5 w-full rounded-full" />
+          </div>
+        </div>
+        <div className="mt-7 grid grid-cols-2 gap-3 border-t border-white/[0.06] pt-5 sm:grid-cols-4">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i}>
+              <Skeleton className="h-3 w-14" />
+              <Skeleton className="mt-2 h-5 w-20" />
+            </div>
+          ))}
+        </div>
+      </section>
+      <section>
+        <Skeleton className="mb-4 h-5 w-44" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          {Array.from({ length: 2 }, (_, i) => (
+            <Skeleton key={i} className="h-32 rounded-3xl" />
+          ))}
+        </div>
+      </section>
+      <section>
+        <Skeleton className="mb-4 h-5 w-40" />
+        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {Array.from({ length: 4 }, (_, i) => (
+            <Skeleton key={i} className="h-20 rounded-2xl" />
+          ))}
+        </div>
+        <Skeleton className="h-56 rounded-3xl" />
+      </section>
+    </div>
+  )
 }

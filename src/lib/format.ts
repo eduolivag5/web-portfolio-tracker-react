@@ -187,19 +187,28 @@ export function formatQuantity(quantity: number): string {
 }
 
 /**
- * Precio por unidad con 5 cifras como mucho, contando el cero de delante: 87.234 $ / 1.234,5 € / 12,345 € / 0,1234 €.
+ * Precio por unidad con 5 cifras siempre, contando el cero de delante (y rellenando con ceros):
+ * 87.234 $ / 1.234,5 € / 12,340 € / 1,5000 € / 0,1234 €. Desde 100.000 no caben decimales y salen las cifras enteras.
  * Solo los precios de menos de una diezmilesima (que con 4 decimales saldrian a 0) muestran sus 2 primeras cifras.
  */
 export function formatPrice(price: number | null | undefined, currency = 'EUR'): string {
   if (price == null) return '—'
   const abs = Math.abs(price)
-  const options: Intl.NumberFormatOptions =
-    abs === 0
-      ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
-      : abs < 0.0001
-        ? { maximumSignificantDigits: 2 }
-        : { minimumFractionDigits: 0, maximumFractionDigits: Math.max(0, MAX_DIGITS - Math.max(1, Math.floor(Math.log10(abs)) + 1)) }
-  return new Intl.NumberFormat('es-ES', { style: 'currency', currency, useGrouping: 'always', ...options }).format(price)
+  const format = (options: Intl.NumberFormatOptions) =>
+    new Intl.NumberFormat('es-ES', { style: 'currency', currency, useGrouping: 'always', ...options }).format(price)
+  if (abs === 0) return format({ minimumFractionDigits: 4, maximumFractionDigits: 4 })
+  if (abs < 0.0001) return format({ minimumSignificantDigits: 2, maximumSignificantDigits: 2 })
+  const decimals = (value: number) => Math.max(0, MAX_DIGITS - Math.max(1, Math.floor(Math.log10(value)) + 1))
+  let digits = decimals(abs)
+  // Al redondear puede ganar una cifra entera (9,99996 -> 10,0000): entonces va un decimal menos
+  const rounded = Number(abs.toFixed(digits))
+  if (rounded >= 1 && decimals(rounded) < digits) digits = decimals(rounded)
+  return format({ minimumFractionDigits: digits, maximumFractionDigits: digits })
+}
+
+/** Cuanto tiene que multiplicarse un precio: ×2,35 / ×12,50. */
+export function formatMultiplier(value: number): string {
+  return '×' + value.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 /** Porcentaje con signo: +2,35% / −1,20%. */

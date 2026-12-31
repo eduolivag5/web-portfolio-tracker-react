@@ -1,4 +1,4 @@
-import { accountsApi, categoriesApi } from '../api/endpoints'
+import { queries } from '../api/queries'
 import { useApi } from '../hooks/useApi'
 import TransactionForm from '../pages/TransactionForm'
 import { ErrorMessage, Loading, Modal } from './ui'
@@ -8,8 +8,8 @@ import { ErrorMessage, Loading, Modal } from './ui'
  * Las cuentas y categorias comparten cache con el resto de pantallas, asi que casi siempre abre al instante.
  */
 export default function NewTransactionModal({ onClose }: { onClose: () => void }) {
-  const accounts = useApi(['accounts', { onlyActive: true }], () => accountsApi.list(true))
-  const categories = useApi(['categories'], () => categoriesApi.list())
+  const accounts = useApi(...queries.accounts(true))
+  const categories = useApi(...queries.categories())
   const error = accounts.error ?? categories.error
 
   return (

@@ -15,7 +15,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import type { NetWorthEvolution, NetWorthPoint } from '../api/types'
+import type { CryptoEvolutionPoint, NetWorthEvolution, NetWorthPoint } from '../api/types'
 import { formatCompact, formatMoney } from '../lib/format'
 import { chartColors } from '../lib/theme'
 import { Segmented } from './ui'
@@ -557,4 +557,131 @@ export function NetWorthChart({ evolution }: { evolution: NetWorthEvolution }) {
       )}
     </div>
   )
+}
+
+// ---------- Evolucion de la cartera de cripto ----------
+
+/** Periodos de la grafica de cripto, en dias. */
+const CRYPTO_RANGES = [
+  { value: '30', label: '1M' },
+  { value: '90', label: '3M' },
+  { value: '180', label: '6M' },
+  { value: '365', label: '1A' },
+] as const
+type CryptoRange = (typeof CRYPTO_RANGES)[number]['value']
+
+const INVESTED_COLOR = '#94a3b8'
+
+/**
+ * Valor de la cartera de cripto cada dia (area) frente a todo lo aportado (linea discontinua). Arriba, la ganancia del
+ * periodo sin contar lo que se ha metido en el (y sumando lo que se ha sacado vendiendo), y lo aportado y retirado.
+ */
+export function CryptoEvolutionChart({ points, currency }: { points: CryptoEvolutionPoint[]; currency: string }) {
+  const [range, setRange] = useState<CryptoRange>('90')
+  const shown = points.slice(-Number(range))
+  if (shown.length < 2) return null
+  const first = shown[0]
+  const last = shown[shown.length - 1]
+  // Todo lo aportado (compras) y lo retirado (ventas) dentro del periodo
+  const contributed = last.contributed - first.contributed
+  const withdrawn = last.withdrawn - first.withdrawn
+  // Lo ganado: lo que ha cambiado el valor, sin contar lo aportado y sumando lo retirado
+  const gain = last.value - first.value - contributed + withdrawn
+  const base = first.value + contributed
+  const gainPct = base > 0 ? (gain / base) * 100 : null
+
+  const data = shown.map((p) => ({ ...p, label: shortDay(p.date) }))
+  const ticks = niceRange(
+    Math.min(...shown.flatMap((p) => [p.value, p.contributed])),
+    Math.max(...shown.flatMap((p) => [p.value, p.contributed])),
+  )
+  const gainClass = gain > 0 ? 'text-gain' : gain < 0 ? 'text-loss' : 'text-slate-300'
+
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs text-slate-500">Ganancia en el periodo</p>
+          <p className={`text-xl font-semibold tracking-tight tabular-nums ${gainClass}`}>
+            {gain > 0 ? '+' : gain < 0 ? '−' : ''}
+            {formatMoney(Math.abs(gain), currency)}
+            {gainPct != null && <span className="ml-2 text-sm font-medium">{`${gainPct > 0 ? '+' : gainPct < 0 ? '−' : ''}${Math.abs(gainPct).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`}</span>}
+          </p>
+        </div>
+        <div className="flex gap-5 text-right">
+          <div>
+            <p className="text-xs text-slate-500">Aportado en el periodo</p>
+            <p className="text-sm font-semibold tabular-nums text-slate-200">{formatMoney(contributed, currency)}</p>
+          </div>
+          {withdrawn > 0 && (
+            <div>
+              <p className="text-xs text-slate-500">Retirado en ventas</p>
+              <p className="text-sm font-semibold tabular-nums text-slate-200">{formatMoney(withdrawn, currency)}</p>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-5">
+          <LineKey label="Valor" />
+          <span className="flex items-center gap-2 text-xs text-slate-400">
+            <svg width="22" height="8" aria-hidden>
+              <line x1="1" y1="4" x2="21" y2="4" stroke={INVESTED_COLOR} strokeWidth="2" strokeDasharray="4 3" strokeLinecap="round" />
+            </svg>
+            Aportado
+          </span>
+        </div>
+        <Segmented value={range} onChange={setRange} options={CRYPTO_RANGES.map((r) => ({ value: r.value, label: r.label }))} />
+      </div>
+      <div className="-ml-2 h-64">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={data} margin={{ top: 10, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} stroke={chartColors.grid} strokeWidth={1} />
+            <XAxis dataKey="label" axisLine={false} tickLine={false} tick={axisTick} dy={8} interval="preserveStartEnd" minTickGap={28} />
+            <YAxis
+              ticks={ticks}
+              domain={[ticks[0], ticks[ticks.length - 1]]}
+              axisLine={false}
+              tickLine={false}
+              tick={axisTick}
+              tickFormatter={(v: number) => formatCompact(v)}
+              width={56}
+            />
+            <Tooltip
+              cursor={{ stroke: chartColors.reference, strokeWidth: 1, strokeOpacity: 0.5 }}
+              content={({ active, payload }) => {
+                const p = payload?.[0]?.payload as CryptoEvolutionPoint | undefined
+                if (!active || !p) return null
+                // Beneficio hasta ese dia: lo que vale mas lo cobrado en ventas, menos todo lo aportado
+                const profit = p.value + p.withdrawn - p.contributed
+                return (
+                  <TooltipBox
+                    title={longDay(p.date)}
+                    rows={[
+                      { color: NET_WORTH_COLOR, label: 'Valor', value: formatMoney(p.value, currency) },
+                      { color: INVESTED_COLOR, label: 'Aportado', value: formatMoney(p.contributed, currency) },
+                      ...(p.withdrawn > 0 ? [{ label: 'Retirado', value: formatMoney(p.withdrawn, currency) }] : []),
+                      { label: 'Beneficio', value: `${profit > 0 ? '+' : profit < 0 ? '−' : ''}${formatMoney(Math.abs(profit), currency)}` },
+                    ]}
+                  />
+                )
+              }}
+            />
+            <Area dataKey="value" baseValue={ticks[0]} stroke={NET_WORTH_COLOR} strokeWidth={2} fill={NET_WORTH_COLOR} fillOpacity={0.1} isAnimationActive={false} dot={false} />
+            <Line dataKey="contributed" stroke={INVESTED_COLOR} strokeWidth={1.5} strokeDasharray="5 4" dot={false} isAnimationActive={false} type="stepAfter" />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  )
+}
+
+function shortDay(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }).replace('.', '')
+}
+
+function longDay(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
 }

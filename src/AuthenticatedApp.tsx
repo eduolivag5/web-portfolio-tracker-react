@@ -14,13 +14,15 @@ const Recurring = lazyPage(() => import('./pages/Recurring'))
 const Accounts = lazyPage(() => import('./pages/Accounts'))
 const Crypto = lazyPage(() => import('./pages/Crypto'))
 const CryptoOperations = lazyPage(() => import('./pages/CryptoOperations'))
+const Investments = lazyPage(() => import('./pages/Investments'))
+const InvestmentOperations = lazyPage(() => import('./pages/InvestmentOperations'))
 const Categories = lazyPage(() => import('./pages/Categories'))
 const Security = lazyPage(() => import('./pages/Security'))
 const Groups = lazyPage(() => import('./pages/Groups'))
 const Budget = lazyPage(() => import('./pages/Budget'))
 const GroupDetail = lazyPage(() => import('./pages/GroupDetail'))
 
-const pages = [Dashboard, Transactions, Recurring, Accounts, Crypto, CryptoOperations, Categories, Security, Groups, GroupDetail, Budget]
+const pages = [Dashboard, Transactions, Recurring, Accounts, Investments, InvestmentOperations, Crypto, CryptoOperations, Categories, Security, Groups, GroupDetail, Budget]
 
 /** La web con sesion iniciada: va aparte del login, que asi carga mucho menos codigo. */
 export default function AuthenticatedApp() {
@@ -43,6 +45,8 @@ export default function AuthenticatedApp() {
           <Route path="movimientos" element={<Transactions />} />
           <Route path="recurrentes" element={<Recurring />} />
           <Route path="cuentas" element={<Accounts />} />
+          <Route path="inversiones" element={<Investments />} />
+          <Route path="inversiones/operaciones" element={<InvestmentOperations />} />
           <Route path="cripto" element={<Crypto />} />
           <Route path="cripto/operaciones" element={<CryptoOperations />} />
           <Route path="categorias" element={<Categories />} />

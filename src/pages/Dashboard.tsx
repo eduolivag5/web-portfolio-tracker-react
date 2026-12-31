@@ -1,7 +1,7 @@
 import { ArrowRight, ChartPie, Eye, EyeOff, LineChart, LogOut, ShieldCheck, TrendingDown, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { accountsApi, categoriesApi, cryptoApi, netWorthApi, transactionsApi } from '../api/endpoints'
+import { queries } from '../api/queries'
 import type { NetWorth, NetWorthEvolution, Transaction } from '../api/types'
 import { CashflowChart, CategoryDonut, NetWorthChart, type CashflowPoint, type Slice } from '../components/charts'
 import { AccountAvatar } from '../components/AccountAvatar'
@@ -9,7 +9,7 @@ import TransactionList from '../components/TransactionList'
 import { Delta, EmptyState, ErrorMessage, IconButton, Kpi, KpiStrip, Loading, LoadingRows, Modal, PageHeader, Section, Skeleton } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { clearSession } from '../lib/auth'
-import { accountTypeLabels, currentMonth, formatMoney, formatPercent, isOthersAccount, isPartlyOwned, ownedBalance, formatMonthShort, monthRange, shiftMonth } from '../lib/format'
+import { accountTypeLabels, currentMonth, formatMoney, formatPercent, isOthersAccount, isPartlyOwned, ownedBalance, formatMonthShort, shiftMonth } from '../lib/format'
 import { categoryColor, chartColors } from '../lib/theme'
 import TransactionForm from './TransactionForm'
 
@@ -35,7 +35,7 @@ function NetWorthBreakdown({ data }: { data: NetWorth }) {
   const parts: { label: string; value: number; to?: string; negative?: boolean }[] = [
     { label: 'Cuentas', value: data.accounts, to: '/cuentas' },
     { label: 'Cripto', value: data.crypto, to: '/cripto' },
-    { label: 'Inversiones', value: data.investments },
+    { label: 'Inversiones', value: data.investments, to: '/inversiones' },
     { label: 'Deudas', value: data.debts, to: '/cuentas', negative: true },
   ].filter((p, i) => i === 0 || p.value !== 0)
 
@@ -81,22 +81,17 @@ function SeeAll({ to, label }: { to: string; label: string }) {
 export default function Dashboard() {
   const navigate = useNavigate()
   const month = currentMonth()
-  const from = monthRange(shiftMonth(month, -(MONTHS - 1))).from
-  const to = monthRange(month).to
   const [editing, setEditing] = useState<Transaction | null>(null)
   const [hidden, setHidden] = useHiddenAmounts()
 
   // Cada bloque carga por separado: si uno falla, el resto se sigue mostrando
   // Patrimonio: cuentas + cripto + inversiones - deudas. Antes se ponen al dia los precios de cripto
-  // (la API reutiliza los de los ultimos 5 min); si fallan, se usa el ultimo precio guardado.
-  const netWorth = useApi(['net-worth', 'current'], async () => {
-    await cryptoApi.refreshPrices().catch(() => null)
-    return netWorthApi.current()
-  })
-  const accounts = useApi(['accounts', { onlyActive: true }], () => accountsApi.list(true))
-  const transactions = useApi(['transactions', from, to], () => transactionsApi.list({ from, to }))
-  const categories = useApi(['categories'], () => categoriesApi.list())
-  const evolution = useApi(['net-worth', 12, 12], () => netWorthApi.evolution(12, 12))
+  // (la API reutiliza los de los ultimos 100 s); si fallan, se usa el ultimo precio guardado.
+  const netWorth = useApi(...queries.netWorth())
+  const accounts = useApi(...queries.accounts(true))
+  const transactions = useApi(...queries.dashboardTransactions(month))
+  const categories = useApi(...queries.categories())
+  const evolution = useApi(...queries.netWorthEvolution())
 
   const list = transactions.data ?? []
 

@@ -1,7 +1,8 @@
 import { ChevronLeft, ChevronRight, PiggyBank, Plus, Repeat, ListChecks, Search, SlidersHorizontal, Tag, Tags, X, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { accountsApi, budgetPlanApi, categoriesApi, groupsApi, recurringApi, recurringTransfersApi, transactionsApi, transfersApi } from '../api/endpoints'
+import { recurringApi, recurringTransfersApi, transactionsApi, transfersApi } from '../api/endpoints'
+import { queries } from '../api/queries'
 import type { BudgetOverview, Category, Transaction, TransactionType, Transfer } from '../api/types'
 import { accountOptions } from '../components/accountOptions'
 import { DailyBars, type DailyPoint } from '../components/charts'
@@ -43,8 +44,8 @@ export default function Transactions() {
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Map<number, Transaction>>(() => new Map())
   const [grouping, setGrouping] = useState(false)
-  const groups = useApi(['transaction-groups'], () => groupsApi.list())
-  const budget = useApi(['budget-plan', 'overview'], () => budgetPlanApi.overview())
+  const groups = useApi(...queries.groups())
+  const budget = useApi(...queries.budgetOverview())
   const [accountFilter, setAccountFilter] = useState('')
   // '' = todas; 'none' = sin categoria; si no, el id
   const [categoryFilter, setCategoryFilter] = useState('')
@@ -57,21 +58,15 @@ export default function Transactions() {
   const navigate = useNavigate()
   const [actionError, setActionError] = useState<unknown>()
 
-  const prevMonth = shiftMonth(month, -1)
-  const { from: prevFrom } = monthRange(prevMonth)
   const { to } = monthRange(month)
   // Se piden el mes elegido y el anterior (para comparar). Filtro de tipo y busqueda se aplican aqui.
   // Cada resultado lleva su mes: al cambiar de mes se sigue viendo el anterior (atenuado) hasta que llega el nuevo
-  const transactions = useApi(allTime ? ['transactions', 'all'] : ['transactions', 'month', month], async () =>
-    allTime ? { month: ALL, list: await transactionsApi.list() } : { month, list: await transactionsApi.list({ from: prevFrom, to }) },
-  )
+  const transactions = useApi<{ month: string; list: Transaction[] }>(...(allTime ? ([['transactions', 'all'], async () => ({ month: ALL, list: await transactionsApi.list() })] as const) : queries.monthTransactions(month)))
   // Las cuentas y categorias solo hacen falta para el formulario: si fallan, la lista sigue funcionando
-  const accounts = useApi(['accounts', { onlyActive: true }], () => accountsApi.list(true))
-  const categories = useApi(['categories'], () => categoriesApi.list())
+  const accounts = useApi(...queries.accounts(true))
+  const categories = useApi(...queries.categories())
   // Traspasos entre cuentas propias del mes: se ven en la lista, pero no cuentan como ingresos ni gastos
-  const transfers = useApi(allTime ? ['transfers', 'all'] : ['transfers', 'month', month], async () =>
-    allTime ? { month: ALL, list: await transfersApi.list() } : { month, list: await transfersApi.list({ from: monthRange(month).from, to }) },
-  )
+  const transfers = useApi<{ month: string; list: Transfer[] }>(...(allTime ? ([['transfers', 'all'], async () => ({ month: ALL, list: await transfersApi.list() })] as const) : queries.monthTransfers(month)))
   // Recurrentes que aun no se han apuntado, hasta el final del mes elegido (solo en el mes actual y los siguientes)
   const daysToMonthEnd = Math.round((new Date(`${to}T12:00:00`).getTime() - new Date(`${today()}T12:00:00`).getTime()) / 86_400_000)
   const plannedDays = daysToMonthEnd >= 0 ? Math.min(366, Math.max(1, daysToMonthEnd)) : 0
@@ -79,7 +74,7 @@ export default function Transactions() {
     plannedDays === 0 ? [] : plannedFrom(await recurringApi.upcoming(plannedDays), await recurringTransfersApi.upcoming(plannedDays)),
   )
   // Para la tarjeta de recurrentes: lo que suman al mes
-  const recurringSummary = useApi(['recurring', 'summary'], () => recurringApi.summary())
+  const recurringSummary = useApi(...queries.recurringSummary())
   // Con fechas en el filtro, la lista es la de esas fechas (pueden ser de varios meses), no la del mes elegido
   const rangeActive = fromFilter !== '' || toFilter !== ''
   const rangeKey = { from: fromFilter || undefined, to: toFilter || undefined }

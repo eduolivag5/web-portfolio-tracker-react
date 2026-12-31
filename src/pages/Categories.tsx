@@ -1,12 +1,13 @@
 import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Pencil, Plus, Tag, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { categoriesApi, transactionsApi } from '../api/endpoints'
+import { categoriesApi } from '../api/endpoints'
+import { queries } from '../api/queries'
 import type { Category, TransactionType } from '../api/types'
 import { Donut, DonutAmount, type DonutSlice } from '../components/Donut'
 import { Button, Delta, EmptyState, ErrorMessage, Field, FormActions, IconButton, LoadingRows, Modal, PageHeader, Section, Segmented, Skeleton, Tabs } from '../components/ui'
 import { SwipeableRow, type SwipeAction } from '../components/SwipeableRow'
 import { useApi } from '../hooks/useApi'
-import { currentMonth, formatMoney, formatMonth, formatMonthShort, monthRange, shiftMonth } from '../lib/format'
+import { currentMonth, formatMoney, formatMonth, formatMonthShort, shiftMonth } from '../lib/format'
 import { inputClass } from '../lib/styles'
 import CategoryIcon from '../components/CategoryIcon'
 import { categoricalPalette, categoryColor, tint } from '../lib/theme'
@@ -26,12 +27,9 @@ export default function Categories() {
   const [editing, setEditing] = useState<Category | 'new' | null>(null)
   const [actionError, setActionError] = useState<unknown>()
 
-  const prevMonth = shiftMonth(month, -1)
-  const from = monthRange(prevMonth).from
-  const to = monthRange(month).to
-  const categories = useApi(['categories'], () => categoriesApi.list())
+  const categories = useApi(...queries.categories())
   // Cada resultado lleva su mes: al cambiar de mes se sigue viendo el anterior (atenuado) hasta que llega el nuevo
-  const transactions = useApi(['transactions', 'month', month], async () => ({ month, list: await transactionsApi.list({ from, to }) }))
+  const transactions = useApi(...queries.monthTransactions(month))
   const shownMonth = transactions.data?.month ?? month
   const stale = transactions.data !== undefined && transactions.loading
 

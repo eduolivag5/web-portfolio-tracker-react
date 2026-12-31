@@ -11,10 +11,19 @@ import type {
   CryptoHolding,
   CryptoMarketCoin,
   CryptoPriceRefresh,
+  CryptoEvolution,
   CryptoTransaction,
   CryptoTransactionRequest,
   ExchangeRate,
+  InvestmentAsset,
+  InvestmentHolding,
+  InvestmentPriceRefresh,
+  InvestmentTransaction,
+  InvestmentTransactionRequest,
   LoginResponse,
+  MarketSearchResult,
+  RecurringInvestment,
+  RecurringInvestmentRequest,
   RecurringSummary,
   RecurringTransaction,
   RecurringTransactionRequest,
@@ -181,12 +190,43 @@ export const cryptoApi = {
   updateAsset: (id: number, data: CryptoAssetRequest) => api.put<CryptoAsset>(`/api/crypto/assets/${id}`, data),
   /** Borra la cripto y todas sus operaciones. */
   removeAsset: (id: number) => api.delete(`/api/crypto/assets/${id}`),
+  /** Pone el precio objetivo de venta (o lo quita con `price: null`). */
+  setTargetPrice: (id: number, price: number | null, currency: string) =>
+    api.put<CryptoAsset>(`/api/crypto/assets/${id}/target-price`, { price, currency }),
   transactions: (assetId?: number) => api.get<CryptoTransaction[]>('/api/crypto/transactions', { assetId }),
   createTransaction: (data: CryptoTransactionRequest) => api.post<CryptoTransaction>('/api/crypto/transactions', data),
   updateTransaction: (id: number, data: CryptoTransactionRequest) => api.put<CryptoTransaction>(`/api/crypto/transactions/${id}`, data),
   removeTransaction: (id: number) => api.delete(`/api/crypto/transactions/${id}`),
   /** Busca en CoinMarketCap por simbolo o nombre (a traves de la API). */
   search: (query: string) => api.get<CryptoMarketCoin[]>('/api/crypto/prices/search', { query }),
-  /** Actualiza los precios; sin `force`, reutiliza la consulta de los ultimos 5 minutos. */
+  /** Actualiza los precios; sin `force`, reutiliza la consulta de los ultimos 100 segundos. */
   refreshPrices: (force = false) => api.post<CryptoPriceRefresh>(`/api/crypto/prices/refresh?force=${force}`),
+  /** Valor de la cartera cada dia del ultimo año y lo aportado hasta entonces. */
+  evolution: (currency: string) => api.get<CryptoEvolution>('/api/crypto/evolution', { days: 365, currency }),
+}
+
+/** Acciones, ETF y fondos (precios de Yahoo Finance), evolucion de todas las inversiones y compras/ventas recurrentes. */
+export const investmentsApi = {
+  assets: () => api.get<InvestmentAsset[]>('/api/investments/assets'),
+  holdings: (currency: string) => api.get<InvestmentHolding[]>('/api/investments/assets/holdings', { currency }),
+  /** Da de alta un valor de Yahoo Finance (o devuelve el que ya existe). */
+  createFromMarket: (symbol: string) => api.post<InvestmentAsset>('/api/investments/assets/from-market', { symbol }),
+  /** Borra el activo y todas sus operaciones. */
+  removeAsset: (id: number) => api.delete(`/api/investments/assets/${id}`),
+  setTargetPrice: (id: number, price: number | null, currency: string) =>
+    api.put<InvestmentAsset>(`/api/investments/assets/${id}/target-price`, { price, currency }),
+  transactions: (assetId?: number) => api.get<InvestmentTransaction[]>('/api/investments/transactions', { assetId }),
+  createTransaction: (data: InvestmentTransactionRequest) => api.post<InvestmentTransaction>('/api/investments/transactions', data),
+  updateTransaction: (id: number, data: InvestmentTransactionRequest) => api.put<InvestmentTransaction>(`/api/investments/transactions/${id}`, data),
+  removeTransaction: (id: number) => api.delete(`/api/investments/transactions/${id}`),
+  /** Busca acciones, ETF y fondos por nombre, ticker o ISIN. */
+  search: (q: string) => api.get<MarketSearchResult[]>('/api/investments/search', { q }),
+  /** Actualiza los precios; sin `force`, reutiliza la consulta de los ultimos 100 segundos. */
+  refreshPrices: (force = false) => api.post<InvestmentPriceRefresh>(`/api/investments/prices/refresh?force=${force}`),
+  /** Valor de todas las inversiones (cripto incluida) cada dia del ultimo año y lo aportado y retirado. */
+  evolution: (currency: string) => api.get<CryptoEvolution>('/api/investments/evolution', { days: 365, currency }),
+  recurring: () => api.get<RecurringInvestment[]>('/api/investments/recurring'),
+  createRecurring: (data: RecurringInvestmentRequest) => api.post<RecurringInvestment>('/api/investments/recurring', data),
+  updateRecurring: (id: number, data: RecurringInvestmentRequest) => api.put<RecurringInvestment>(`/api/investments/recurring/${id}`, data),
+  removeRecurring: (id: number) => api.delete(`/api/investments/recurring/${id}`),
 }

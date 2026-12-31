@@ -1,6 +1,7 @@
 import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, Pause, Pencil, Play, Plus, Repeat, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { accountsApi, categoriesApi, recurringApi, recurringTransfersApi } from '../api/endpoints'
+import { recurringApi, recurringTransfersApi } from '../api/endpoints'
+import { queries } from '../api/queries'
 import type { Account, Category, RecurringTransaction, RecurringTransactionRequest, RecurringTransfer, RecurringTransferRequest } from '../api/types'
 import { accountOptions } from '../components/accountOptions'
 import CategoryIcon from '../components/CategoryIcon'
@@ -44,11 +45,11 @@ function kindOf(r: RecurringTransaction): Exclude<Kind, 'TRANSFER'> {
 export default function Recurring() {
   const recurring = useApi(['recurring'], () => recurringApi.list())
   const transfers = useApi(['recurring-transfers'], () => recurringTransfersApi.list())
-  const summary = useApi(['recurring', 'summary'], () => recurringApi.summary())
+  const summary = useApi(...queries.recurringSummary())
   const upcoming = useApi(['recurring', 'upcoming', DAYS_AHEAD], () => recurringApi.upcoming(DAYS_AHEAD))
   const upcomingTransfers = useApi(['recurring-transfers', 'upcoming', DAYS_AHEAD], () => recurringTransfersApi.upcoming(DAYS_AHEAD))
-  const accounts = useApi(['accounts', { onlyActive: true }], () => accountsApi.list(true))
-  const categories = useApi(['categories'], () => categoriesApi.list())
+  const accounts = useApi(...queries.accounts(true))
+  const categories = useApi(...queries.categories())
   const [editing, setEditing] = useState<Item | 'new' | null>(null)
   const [actionError, setActionError] = useState<unknown>()
 

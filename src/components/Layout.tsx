@@ -1,16 +1,17 @@
-import { ArrowLeftRight, Bitcoin, House, LogOut, PiggyBank, Plus, ShieldCheck, Wallet } from 'lucide-react'
+import { ArrowLeftRight, ChartLine, House, LogOut, PiggyBank, Plus, ShieldCheck, Wallet } from 'lucide-react'
 import { Suspense, lazy, useLayoutEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { useLiveSync } from '../hooks/useLiveSync'
+import { usePriceRefresh } from '../hooks/usePriceRefresh'
+import { PageSkeleton } from './AppShellSkeleton'
 import { clearSession } from '../lib/auth'
 import { AppLogo } from './AppLogo'
-import { Loading } from './ui'
 
 const links = [
   { to: '/', label: 'Inicio', icon: House },
   { to: '/movimientos', label: 'Movimientos', icon: ArrowLeftRight },
   { to: '/cuentas', label: 'Cuentas', icon: Wallet },
-  { to: '/cripto', label: 'Cripto', icon: Bitcoin },
+  { to: '/inversiones', label: 'Inversiones', icon: ChartLine },
 ]
 
 /** Solo en la barra lateral del PC: en movil la barra de abajo tiene 2 + boton + 2 y se llega desde Movimientos. */
@@ -19,12 +20,22 @@ const desktopLinks = [{ to: '/presupuesto', label: 'Presupuesto', icon: PiggyBan
 /** Paginas que no estan en el menu y cuelgan de Movimientos: con ellas abiertas, se marca Movimientos. */
 const underTransactions = ['/recurrentes', '/categorias', '/grupos']
 
+/** Con las paginas de cripto abiertas se marca Inversiones (se llega a ellas desde alli). */
+const underInvestments = ['/cripto']
+
+/** Si un enlace del menu debe marcarse en esta ruta aunque no sea la suya. */
+function isUnder(to: string, pathname: string, transactions: string[] = underTransactions): boolean {
+  return (to === '/movimientos' && transactions.some((p) => pathname.startsWith(p))) || (to === '/inversiones' && underInvestments.some((p) => pathname.startsWith(p)))
+}
+
 const NewTransactionModal = lazy(() => import('./NewTransactionModal'))
 
 export default function Layout() {
   const { pathname } = useLocation()
   // Con la web abierta, los datos se actualizan solos si cambian en la API (cada 30 s)
   useLiveSync()
+  // Precios de cripto, acciones y fondos al dia en segundo plano (el patrimonio no los espera)
+  usePriceRefresh()
   const [adding, setAdding] = useState(false)
 
   // Al cambiar de pagina se empieza arriba, sin animar el scroll (el smooth del CSS es para lo demas)
@@ -64,12 +75,12 @@ export default function Layout() {
                 end={to === '/'}
                 className={({ isActive: active }) =>
                   `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm whitespace-nowrap transition-colors ${
-                    active || (to === '/movimientos' && underTransactions.some((p) => pathname.startsWith(p))) ? 'bg-white/[0.06] font-semibold text-white' : 'font-medium text-slate-400 hover:text-slate-100'
+                    active || isUnder(to, pathname) ? 'bg-white/[0.06] font-semibold text-white' : 'font-medium text-slate-400 hover:text-slate-100'
                   }`
                 }
               >
                 {({ isActive: active }) => {
-                  const isActive = active || (to === '/movimientos' && underTransactions.some((p) => pathname.startsWith(p)))
+                  const isActive = active || isUnder(to, pathname)
                   return (
                   <>
                     <Icon className={`size-[18px] ${isActive ? 'text-primary-300' : 'text-slate-500 group-hover:text-slate-300'}`} strokeWidth={isActive ? 2.25 : 2} />
@@ -131,7 +142,7 @@ export default function Layout() {
       <main className="min-w-0 flex-1 px-5 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-8 lg:px-12 lg:py-10">
         <div key={pathname} className="mx-auto max-w-7xl animate-page-in">
           {/* Mientras llega el codigo de la pagina (solo la primera vez que se abre) */}
-          <Suspense fallback={<Loading className="h-64" />}>
+          <Suspense fallback={<PageSkeleton />}>
             <Outlet />
           </Suspense>
         </div>
@@ -158,7 +169,7 @@ function MobileNav({ onAdd }: { onAdd: () => void }) {
   const item = ({ to, label, icon: Icon }: (typeof links)[number]) => (
     <NavLink key={to} to={to} end={to === '/'} aria-label={label} title={label} className="group grid place-items-center">
       {({ isActive: active }) => {
-        const isActive = active || (to === '/movimientos' && [...underTransactions, '/presupuesto'].some((p) => pathname.startsWith(p)))
+        const isActive = active || isUnder(to, pathname, [...underTransactions, '/presupuesto'])
         return (
           <span
             className={`grid size-11 place-items-center rounded-full transition-[background-color,transform] duration-300 ease-smooth group-active:scale-90 ${

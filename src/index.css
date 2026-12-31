@@ -39,6 +39,16 @@
   /* Entrada de cada pagina al navegar */
   --animate-page-in: page-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 
+  /* Un numero que sube (verde) o baja (rojo) al actualizarse los precios; vuelve solo a su color */
+  --animate-flash-up: flash-up 2.4s ease-out;
+  --animate-flash-down: flash-down 2.4s ease-out;
+
+  @keyframes flash-up {
+    0%, 35% { color: var(--color-gain); background-color: color-mix(in oklab, var(--color-gain) 18%, transparent); }
+  }
+  @keyframes flash-down {
+    0%, 35% { color: var(--color-loss); background-color: color-mix(in oklab, var(--color-loss) 18%, transparent); }
+  }
   @keyframes fade-in {
     from { opacity: 0; }
     to { opacity: 1; }

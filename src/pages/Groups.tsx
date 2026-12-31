@@ -1,13 +1,13 @@
 import { ChevronRight, ListChecks, Tag } from 'lucide-react'
 import { Link } from 'react-router'
-import { groupsApi } from '../api/endpoints'
+import { queries } from '../api/queries'
 import { EmptyState, ErrorMessage, LoadingRows, PageHeader } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { formatMoney } from '../lib/format'
 import { groupDates } from '../lib/groups'
 
 export default function Groups() {
-  const groups = useApi(['transaction-groups'], () => groupsApi.list())
+  const groups = useApi(...queries.groups())
 
   return (
     <>

@@ -1,14 +1,15 @@
-import { Bitcoin, ChevronDown, ChevronRight, History, Landmark, Pencil, PiggyBank, Plus, Trash2, TrendingUp, UserRound, Wallet, type LucideIcon } from 'lucide-react'
+import { Bitcoin, ChartLine, ChevronDown, ChevronRight, History, Landmark, Pencil, PiggyBank, Plus, Trash2, TrendingUp, UserRound, Wallet, type LucideIcon } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { accountsApi, cryptoApi, netWorthApi } from '../api/endpoints'
+import { accountsApi } from '../api/endpoints'
+import { queries } from '../api/queries'
 import type { Account, AccountRequest, AccountType, Frequency } from '../api/types'
 import { AccountAvatar } from '../components/AccountAvatar'
 import { DatePicker } from '../components/DatePicker'
 import { Donut, DonutAmount, type DonutSlice } from '../components/Donut'
 import { Select } from '../components/Select'
 import { SwipeableRow } from '../components/SwipeableRow'
-import { Button, EmptyState, ErrorMessage, Field, FormActions, IconButton, LoadingRows, Modal, PageHeader, Section } from '../components/ui'
+import { Button, EmptyState, ErrorMessage, Field, FormActions, IconButton, Modal, PageHeader, Section, Skeleton } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import {
   accountTypeLabels,
@@ -31,12 +32,9 @@ import { accountBrandColors } from '../lib/banks'
 import { accountTypeIcon } from '../lib/theme'
 
 export default function Accounts() {
-  const accounts = useApi(['accounts', { onlyActive: false }], () => accountsApi.list())
+  const accounts = useApi(...queries.accounts())
   // Mismos datos (y cache) que el inicio: cripto e inversiones para el reparto del patrimonio
-  const netWorth = useApi(['net-worth', 'current'], async () => {
-    await cryptoApi.refreshPrices().catch(() => null)
-    return netWorthApi.current()
-  })
+  const netWorth = useApi(...queries.netWorth())
   const [editing, setEditing] = useState<Account | 'new' | null>(null)
   const [recording, setRecording] = useState<Account | null>(null)
   const [actionError, setActionError] = useState<unknown>()
@@ -108,7 +106,7 @@ export default function Accounts() {
       )}
 
       {accounts.loading && !accounts.data ? (
-        <LoadingRows rows={5} avatar="size-10" />
+        <AccountsSkeleton />
       ) : accounts.error ? (
         <ErrorMessage error={accounts.error} />
       ) : list.length === 0 ? (
@@ -123,7 +121,7 @@ export default function Accounts() {
               <Donut slices={slices} total={sliceTotal}>
                 <p className="text-xs font-medium text-slate-500">Patrimonio neto</p>
                 {netWorth.data === undefined && !netWorth.error ? (
-                  <span className="mt-1 h-7 w-28 animate-pulse rounded-lg bg-white/[0.06]" />
+                  <Skeleton className="mt-1 h-7 w-28 rounded-lg" />
                 ) : (
                   <DonutAmount text={formatMoney(grandTotal)} />
                 )}
@@ -178,6 +176,17 @@ export default function Accounts() {
                   value={crypto}
                   share={sliceTotal > 0 ? (crypto / sliceTotal) * 100 : 0}
                   to="/cripto"
+                />
+              )}
+              {investments > 0 && (
+                <GroupCard
+                  icon={ChartLine}
+                  color={INVESTMENTS_COLOR}
+                  title="Fondos y acciones"
+                  subtitle="Ver tus inversiones"
+                  value={investments}
+                  share={sliceTotal > 0 ? (investments / sliceTotal) * 100 : 0}
+                  to="/inversiones"
                 />
               )}
             </div>
@@ -710,4 +719,41 @@ function BalanceForm({ account, onSaved, onCancel }: { account: Account; onSaved
 /** 2.5 -> '2,50%' (siempre dos decimales) */
 function formatRate(rate: number): string {
   return rate.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%'
+}
+
+/** Hueco mientras cargan las cuentas: el donut con su leyenda y las tarjetas de cada tipo de cuenta. */
+function AccountsSkeleton() {
+  return (
+    <div className="space-y-10" aria-busy>
+      <div className="flex flex-col items-center gap-6 sm:flex-row sm:gap-10">
+        <div className="relative size-64 shrink-0 sm:size-72">
+          {/* El aro del donut: el mismo grosor que el de verdad, recortado con una mascara */}
+          <div
+            className="skeleton absolute inset-0 rounded-full"
+            style={{ mask: 'radial-gradient(circle closest-side, transparent 75%, #000 75.5%, #000 93%, transparent 93.5%)' }}
+          />
+        </div>
+        <div className="flex w-full flex-wrap justify-center gap-2 sm:flex-col">
+          {Array.from({ length: 4 }, (_, i) => (
+            <Skeleton key={i} className="h-9 w-32 rounded-full sm:h-11 sm:w-full sm:rounded-2xl" />
+          ))}
+        </div>
+      </div>
+      <section>
+        <Skeleton className="mb-4 h-5 w-32" />
+        <div className="space-y-3">
+          {Array.from({ length: 3 }, (_, i) => (
+            <div key={i} className="flex items-center gap-4 rounded-3xl bg-white/[0.03] p-5 ring-1 ring-white/[0.06]">
+              <Skeleton className="size-10 shrink-0 rounded-full" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-36" />
+                <Skeleton className="h-1.5 w-full rounded-full" />
+              </div>
+              <Skeleton className="h-5 w-24" />
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  )
 }
