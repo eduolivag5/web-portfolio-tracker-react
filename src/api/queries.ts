@@ -2,7 +2,7 @@
 // pedirlas por adelantado (prefetchCommon) antes de que se abra la pagina que las necesita.
 import type { QueryClient } from '@tanstack/react-query'
 import { currentMonth, monthRange, shiftMonth } from '../lib/format'
-import { accountsApi, budgetPlanApi, categoriesApi, groupsApi, netWorthApi, recurringApi, transactionsApi, transfersApi } from './endpoints'
+import { accountsApi, budgetPlanApi, categoriesApi, groupsApi, netWorthApi, plannedMovementsApi, recurringApi, transactionsApi, transfersApi } from './endpoints'
 
 /** Meses que se ven en el inicio (graficos de flujo y categorias). */
 export const DASHBOARD_MONTHS = 6
@@ -33,6 +33,7 @@ export const queries = {
   },
   recurringSummary: () => query(['recurring', 'summary'], () => recurringApi.summary()),
   groups: () => query(['transaction-groups'], () => groupsApi.list()),
+  plannedMovements: () => query(['planned-movements'], () => plannedMovementsApi.list()),
   budgetOverview: () => query(['budget-plan', 'overview'], () => budgetPlanApi.overview()),
 }
 

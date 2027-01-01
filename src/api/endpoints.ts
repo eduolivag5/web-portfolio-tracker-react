@@ -47,6 +47,8 @@ import type {
   TransactionGroup,
   TransactionRequest,
   TransactionType,
+  PlannedMovement,
+  PlannedMovementRequest,
 } from './types'
 
 export const authApi = {
@@ -154,6 +156,13 @@ export const groupsApi = {
   add: (id: number, transactionIds: number[]) => api.post<TransactionGroup>(`/api/transaction-groups/${id}/transactions`, { transactionIds }),
   /** Saca los movimientos de su grupo. */
   ungroup: (transactionIds: number[]) => api.post<void>('/api/transaction-groups/ungroup', { transactionIds }),
+}
+
+export const plannedMovementsApi = {
+  list: (year?: number) => api.get<PlannedMovement[]>(`/api/planned-movements${year != null ? `?year=${year}` : ''}`),
+  create: (data: PlannedMovementRequest) => api.post<PlannedMovement>('/api/planned-movements', data),
+  update: (id: number, data: PlannedMovementRequest) => api.put<PlannedMovement>(`/api/planned-movements/${id}`, data),
+  remove: (id: number) => api.delete(`/api/planned-movements/${id}`),
 }
 
 export const transfersApi = {

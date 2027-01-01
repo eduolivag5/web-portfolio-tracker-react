@@ -16,7 +16,7 @@ import {
   YAxis,
 } from 'recharts'
 import type { CryptoEvolutionPoint, NetWorthEvolution, NetWorthPoint } from '../api/types'
-import { formatCompact, formatMoney } from '../lib/format'
+import { formatCompact, formatMoney, formatSignedMoney } from '../lib/format'
 import { chartColors } from '../lib/theme'
 import { Segmented } from './ui'
 
@@ -353,6 +353,8 @@ interface NetWorthDatum {
   point: NetWorthPoint | null
   low?: number
   high?: number
+  /** Ingresos menos gastos planificados acumulados hasta ese mes (ya sumados a la prevision). */
+  planned?: number
 }
 
 /** Ticks redondos que cubren [min, max] sin empezar necesariamente en 0 (es una linea, no barras). */
@@ -404,7 +406,7 @@ export function NetWorthChart({ evolution }: { evolution: NetWorthEvolution }) {
     }
   })
   for (const f of forecast) {
-    data.push({ label: monthLabel(f.date), date: f.date, kind: 'forecast', forecast: f.netWorth, band: [f.low, f.high], point: null, low: f.low, high: f.high })
+    data.push({ label: monthLabel(f.date), date: f.date, kind: 'forecast', forecast: f.netWorth, band: [f.low, f.high], point: null, low: f.low, high: f.high, planned: f.planned })
   }
 
   const values = [...history.map((p) => p.netWorth), ...forecast.flatMap((f) => [f.low, f.high])]
@@ -477,6 +479,7 @@ export function NetWorthChart({ evolution }: { evolution: NetWorthEvolution }) {
                       rows={[
                         { color: NET_WORTH_COLOR, label: 'Previsto', value: formatMoney(d.forecast ?? 0) },
                         { label: 'Intervalo 80%', value: `${formatCompact(d.low ?? 0)} – ${formatCompact(d.high ?? 0)}` },
+                        ...(d.planned ? [{ label: 'Planificado', value: formatSignedMoney(d.planned) }] : []),
                       ]}
                     />
                   )

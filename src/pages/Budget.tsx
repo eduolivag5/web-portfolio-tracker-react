@@ -1,5 +1,6 @@
-import { Check, Flame, Pencil, PiggyBank, Plus, Target, Trash2, X as XIcon } from 'lucide-react'
+import { CalendarRange, Check, Flame, Pencil, PiggyBank, Plus, Target, Trash2, X as XIcon } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { budgetPlanApi } from '../api/endpoints'
 import { queries } from '../api/queries'
 import type { BudgetCategoryStatus, BudgetMonthStatus, BudgetOverview, BudgetRule, BudgetRuleKind, Category } from '../api/types'
@@ -43,7 +44,18 @@ export default function Budget() {
 
   return (
     <>
-      <PageHeader title="Presupuesto" />
+      <PageHeader
+        title="Presupuesto"
+        actions={
+          <Link
+            to="/planificacion"
+            className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-slate-200 ring-1 ring-white/10 transition-colors hover:bg-white/[0.05] hover:text-white"
+          >
+            <CalendarRange className="size-4" />
+            Planificación
+          </Link>
+        }
+      />
 
       {actionError != null && (
         <div className="mb-6">

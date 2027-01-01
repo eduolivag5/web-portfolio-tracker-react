@@ -6,7 +6,7 @@ import { MerchantAvatar } from './MerchantAvatar'
 
 /** Icono de un cobro o pago previsto: el logo de la marca, el icono de su categoria o el de traspaso. */
 export function EntryIcon({ entry, className = 'size-5', small = false }: { entry: Entry; className?: string; small?: boolean }) {
-  if (entry.logo) return <MerchantAvatar logo={entry.logo} className={className} textClassName={small ? 'text-[6px] leading-none' : 'text-[10px]'} />
+  if (entry.logo) return <MerchantAvatar logo={entry.logo} className={className} textClassName={small ? 'text-[8px] leading-none' : 'text-[10px]'} />
   if (entry.tone === 'transfer') {
     return (
       <span className={`grid shrink-0 place-items-center rounded-full bg-primary-400/15 text-primary-300 ${className}`}>

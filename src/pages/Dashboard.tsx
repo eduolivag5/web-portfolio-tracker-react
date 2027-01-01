@@ -9,7 +9,7 @@ import TransactionList from '../components/TransactionList'
 import { Delta, EmptyState, ErrorMessage, IconButton, Kpi, KpiStrip, Loading, LoadingRows, Modal, PageHeader, Section, Skeleton } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { clearSession } from '../lib/auth'
-import { accountTypeLabels, currentMonth, formatMoney, formatPercent, isOthersAccount, isPartlyOwned, ownedBalance, formatMonthShort, shiftMonth } from '../lib/format'
+import { accountTypeLabels, currentMonth, formatMoney, formatMonth, formatPercent, formatSignedMoney, isOthersAccount, isPartlyOwned, ownedBalance, formatMonthShort, shiftMonth } from '../lib/format'
 import { categoryColor, chartColors } from '../lib/theme'
 import TransactionForm from './TransactionForm'
 
@@ -265,7 +265,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      <Section title="Evolución del patrimonio" className="mb-10">
+      <Section title="Evolución del patrimonio" className="mb-10" actions={<SeeAll to="/planificacion" label="Planificar" />}>
         {evolution.loading && !evolution.data ? (
           <Loading className="h-96" />
         ) : evolution.error ? (
@@ -342,6 +342,11 @@ function NetWorthSection({ evolution }: { evolution: NetWorthEvolution }) {
               {formatMoney(Math.abs(change))}
             </p>
           )}
+          {end && end.planned !== 0 && (
+            <Link to="/planificacion" className="mt-0.5 block text-xs text-slate-500 tabular-nums hover:text-slate-300">
+              Con {formatSignedMoney(end.planned)} planificados
+            </Link>
+          )}
         </div>
         <div>
           <p className="text-xs text-slate-500">Tendencia</p>
@@ -362,6 +367,9 @@ function ForecastExplanation({ evolution }: { evolution: NetWorthEvolution }) {
   const months = evolution.history.length
   const change = evolution.monthlyChange
   const perMonth = change === null ? '' : `${change >= 0 ? '+' : '−'}${formatMoney(Math.abs(change))} al mes`
+  const end = evolution.forecast[evolution.forecast.length - 1]
+  const planned = end?.planned ?? 0
+  const endLabel = end ? formatMonth(end.date.slice(0, 7)).toLowerCase() : ''
 
   return (
     <details className="group mt-5 rounded-2xl px-4 py-3 text-sm ring-1 ring-white/[0.06] open:bg-white/[0.02]">
@@ -392,8 +400,20 @@ function ForecastExplanation({ evolution }: { evolution: NetWorthEvolution }) {
             porque cuanto más lejos, más incierto, y es más ancha cuanto más irregulares han sido tus meses.
           </p>
         )}
+        {planned !== 0 ? (
+          <p>
+            Además, cuenta lo que has <span className="text-slate-200">planificado</span> (los ingresos suman y los gastos restan):{' '}
+            <span className="font-semibold text-slate-200 tabular-nums">{formatSignedMoney(planned)}</span> hasta {endLabel}. La tendencia ya incluye tus ingresos y gastos de
+            siempre, así que solo se cuentan aparte los que planificas.
+          </p>
+        ) : (
+          <p>
+            Si sabes que tendrás un gasto grande (una compra, un viaje) o un ingreso extra,{' '}
+            <Link to="/planificacion" className="font-semibold text-primary-300 hover:text-primary-200">planifícalo</Link> y la previsión lo tendrá en cuenta.
+          </p>
+        )}
         <p className="text-slate-500">
-          No sabe de gastos o ingresos puntuales que vayan a llegar. Las inversiones y criptomonedas se valoran a precio de hoy (también en meses
+          Las inversiones y criptomonedas se valoran a precio de hoy (también en meses
           pasados), y de las cuentas compartidas solo cuenta tu parte.
         </p>
       </div>

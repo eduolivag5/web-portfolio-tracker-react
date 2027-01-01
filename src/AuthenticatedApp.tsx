@@ -20,6 +20,7 @@ const Categories = lazyPage(() => import('./pages/Categories'))
 const Security = lazyPage(() => import('./pages/Security'))
 const Groups = lazyPage(() => import('./pages/Groups'))
 const Budget = lazyPage(() => import('./pages/Budget'))
+const Planning = lazyPage(() => import('./pages/Planning'))
 const GroupDetail = lazyPage(() => import('./pages/GroupDetail'))
 
 const pages = [Dashboard, Transactions, Recurring, Accounts, Investments, InvestmentOperations, Crypto, CryptoOperations, Categories, Security, Groups, GroupDetail, Budget]
@@ -51,6 +52,7 @@ export default function AuthenticatedApp() {
           <Route path="cripto/operaciones" element={<CryptoOperations />} />
           <Route path="categorias" element={<Categories />} />
           <Route path="presupuesto" element={<Budget />} />
+          <Route path="planificacion" element={<Planning />} />
           <Route path="grupos" element={<Groups />} />
           <Route path="grupos/:id" element={<GroupDetail />} />
           <Route path="seguridad" element={<Security />} />

@@ -313,6 +313,49 @@ export interface NetWorthForecastPoint {
   netWorth: number
   low: number
   high: number
+  /** Ingresos menos gastos planificados acumulados hasta esa fecha, ya sumados a netWorth, low y high (negativo si se gasta mas de lo que entra). */
+  planned: number
+}
+
+// ---------- Planificacion de ingresos y gastos ----------
+
+/** ONCE: una vez, en un mes. MONTHLY: cada mes, desde un mes hasta otro (o sin fin). */
+export type PlanFrequency = 'ONCE' | 'MONTHLY'
+
+export interface PlannedMovement {
+  id: number
+  type: TransactionType
+  name: string
+  /** Importe total (en los mensuales, el de cada mes), aunque sea compartido. */
+  amount: number
+  /** Tu parte en porcentaje si es compartido (50 con tu pareja). null = todo tuyo. */
+  sharePercent: number | null
+  /** Lo que te toca a ti: el importe o tu parte. Es lo que cuenta en los totales y en la prevision. */
+  ownedAmount: number
+  currency: string
+  frequency: PlanFrequency
+  /** yyyy-MM */
+  startMonth: string
+  /** yyyy-MM, solo mensuales. null = sin fin. */
+  endMonth: string | null
+  categoryId: number | null
+  categoryName: string | null
+  done: boolean
+  notes: string | null
+}
+
+export interface PlannedMovementRequest {
+  type: TransactionType
+  name: string
+  amount: number
+  sharePercent?: number | null
+  currency?: string | null
+  frequency: PlanFrequency
+  startMonth: string
+  endMonth?: string | null
+  categoryId?: number | null
+  done?: boolean
+  notes?: string | null
 }
 
 /** TREND: tendencia del historico. SAVINGS: ahorro medio de los movimientos (poco historico). NONE: sin datos. */

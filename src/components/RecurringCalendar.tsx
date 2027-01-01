@@ -117,7 +117,8 @@ export function RecurringCalendar({
             const past = date < now
             const isToday = date === now
             const isSelected = date === selected
-            const shown = dayEntries.slice(0, 2)
+            // Uno grande; dos medianos; con mas, uno y "+N" (en el movil no caben mas en la casilla)
+            const shown = dayEntries.slice(0, dayEntries.length > 2 ? 1 : 2)
             const extra = dayEntries.length - shown.length
             return (
               <button
@@ -126,7 +127,7 @@ export function RecurringCalendar({
                 disabled={dayEntries.length === 0}
                 onClick={() => setSelected(isSelected ? null : date)}
                 aria-label={`${Number(date.slice(8))}${dayEntries.length ? `: ${dayEntries.map((e) => e.title).join(', ')}` : ''}`}
-                className={`flex h-11 flex-col items-center justify-center gap-0.5 rounded-lg transition-colors ${
+                className={`flex h-14 flex-col items-center justify-center gap-1 rounded-lg transition-colors ${
                   isSelected
                     ? 'bg-primary-400/12 ring-1 ring-primary-400/50'
                     : dayEntries.length > 0
@@ -136,10 +137,13 @@ export function RecurringCalendar({
               >
                 <span
                   className={`leading-none tabular-nums ${
+                    // Con pagos, el numero se achica para dejar sitio a los logos
                     isToday
-                      ? 'grid size-4 place-items-center rounded-full bg-primary-400 text-[10px] font-bold text-slate-950'
+                      ? dayEntries.length
+                        ? 'grid size-3.5 place-items-center rounded-full bg-primary-400 text-[8px] font-bold text-slate-950'
+                        : 'grid size-4 place-items-center rounded-full bg-primary-400 text-[10px] font-bold text-slate-950'
                       : dayEntries.length
-                        ? 'text-[11px] font-semibold text-white'
+                        ? 'text-[9px] font-semibold text-slate-400'
                         : 'text-[11px] text-slate-500'
                   }`}
                 >
@@ -148,9 +152,9 @@ export function RecurringCalendar({
                 {dayEntries.length > 0 && (
                   <span className="flex items-center gap-0.5">
                     {shown.map((e) => (
-                      <EntryIcon key={e.key} entry={e} className="size-3.5" small />
+                      <EntryIcon key={e.key} entry={e} className={dayEntries.length === 1 ? 'size-7' : dayEntries.length === 2 ? 'size-5' : 'size-6'} small />
                     ))}
-                    {extra > 0 && <span className="text-[9px] leading-none font-semibold text-slate-400">+{extra}</span>}
+                    {extra > 0 && <span className="text-[10px] leading-none font-semibold text-slate-400">+{extra}</span>}
                   </span>
                 )}
               </button>

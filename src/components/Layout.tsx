@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ChartLine, House, LogOut, PiggyBank, Plus, ShieldCheck, Wallet } from 'lucide-react'
+import { ArrowLeftRight, CalendarRange, ChartLine, House, LogOut, PiggyBank, Plus, ShieldCheck, Wallet } from 'lucide-react'
 import { Suspense, lazy, useLayoutEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { useLiveSync } from '../hooks/useLiveSync'
@@ -14,8 +14,11 @@ const links = [
   { to: '/inversiones', label: 'Inversiones', icon: ChartLine },
 ]
 
-/** Solo en la barra lateral del PC: en movil la barra de abajo tiene 2 + boton + 2 y se llega desde Movimientos. */
-const desktopLinks = [{ to: '/presupuesto', label: 'Presupuesto', icon: PiggyBank }]
+/** Solo en la barra lateral del PC: en movil la barra de abajo tiene 2 + boton + 2 y se llega desde Movimientos (o desde la prevision del Inicio). */
+const desktopLinks = [
+  { to: '/presupuesto', label: 'Presupuesto', icon: PiggyBank },
+  { to: '/planificacion', label: 'Planificación', icon: CalendarRange },
+]
 
 /** Paginas que no estan en el menu y cuelgan de Movimientos: con ellas abiertas, se marca Movimientos. */
 const underTransactions = ['/recurrentes', '/categorias', '/grupos']
@@ -169,7 +172,7 @@ function MobileNav({ onAdd }: { onAdd: () => void }) {
   const item = ({ to, label, icon: Icon }: (typeof links)[number]) => (
     <NavLink key={to} to={to} end={to === '/'} aria-label={label} title={label} className="group grid place-items-center">
       {({ isActive: active }) => {
-        const isActive = active || isUnder(to, pathname, [...underTransactions, '/presupuesto'])
+        const isActive = active || isUnder(to, pathname, [...underTransactions, '/presupuesto', '/planificacion'])
         return (
           <span
             className={`grid size-11 place-items-center rounded-full transition-[background-color,transform] duration-300 ease-smooth group-active:scale-90 ${
