@@ -12,6 +12,8 @@ const Dashboard = lazyPage(() => import('./pages/Dashboard'))
 const Transactions = lazyPage(() => import('./pages/Transactions'))
 const Recurring = lazyPage(() => import('./pages/Recurring'))
 const Accounts = lazyPage(() => import('./pages/Accounts'))
+const AccountDetail = lazyPage(() => import('./pages/AccountDetail'))
+const Vacations = lazyPage(() => import('./pages/Vacations'))
 const Crypto = lazyPage(() => import('./pages/Crypto'))
 const CryptoOperations = lazyPage(() => import('./pages/CryptoOperations'))
 const Investments = lazyPage(() => import('./pages/Investments'))
@@ -46,6 +48,7 @@ export default function AuthenticatedApp() {
           <Route path="movimientos" element={<Transactions />} />
           <Route path="recurrentes" element={<Recurring />} />
           <Route path="cuentas" element={<Accounts />} />
+          <Route path="cuentas/:id" element={<AccountDetail />} />
           <Route path="inversiones" element={<Investments />} />
           <Route path="inversiones/operaciones" element={<InvestmentOperations />} />
           <Route path="cripto" element={<Crypto />} />
@@ -53,6 +56,7 @@ export default function AuthenticatedApp() {
           <Route path="categorias" element={<Categories />} />
           <Route path="presupuesto" element={<Budget />} />
           <Route path="planificacion" element={<Planning />} />
+          <Route path="planificacion/vacaciones" element={<Vacations />} />
           <Route path="grupos" element={<Groups />} />
           <Route path="grupos/:id" element={<GroupDetail />} />
           <Route path="seguridad" element={<Security />} />

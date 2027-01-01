@@ -10,3 +10,7 @@
   Referrer-Policy: no-referrer
   Cross-Origin-Opener-Policy: same-origin
   Permissions-Policy: publickey-credentials-get=(self), publickey-credentials-create=(self), camera=(), microphone=(), geolocation=(), payment=(), usb=()
+
+# Fuentes con la version en el nombre (sora-latin-v1.woff2): no cambian nunca, se guardan un año
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable

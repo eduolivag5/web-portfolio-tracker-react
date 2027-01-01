@@ -370,6 +370,33 @@ export interface ExchangeRate {
   date: string
 }
 
+/** Saldo de una cuenta mes a mes, sus intereses y la prevision. */
+export interface AccountEvolution {
+  accountId: number
+  currency: string
+  /** TIN en %, solo si la cuenta genera intereses. */
+  annualInterestRate: number | null
+  /** Lo que entra en un mes habitual sin intereses ni recurrentes (mediana de los ultimos 6 meses). */
+  monthlyContribution: number
+  /** Meses completos con los que se calcula monthlyContribution; 0 si hay menos de 3 y no se estima. */
+  contributionMonths: number
+  /** Efecto de los recurrentes y traspasos fijos previstos en toda la prevision. */
+  forecastRecurring: number
+  interestReceived: number
+  forecastInterest: number
+  history: { date: string; balance: number; interest: number; recurring: number }[]
+  /** Fin de este mes y de los 12 siguientes. */
+  forecast: { date: string; balance: number; interest: number; recurring: number; other: number; withoutInterest: number }[]
+}
+
+/** Vacaciones de un año. */
+export interface VacationPlan {
+  year: number
+  allowance: number
+  /** Dias elegidos (AAAA-MM-DD), ordenados. */
+  days: string[]
+}
+
 export interface NetWorthEvolution {
   currency: string
   history: NetWorthPoint[]

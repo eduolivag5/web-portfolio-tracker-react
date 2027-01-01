@@ -1,5 +1,7 @@
 import { api, LOGIN_PATH } from './client'
 import type {
+  AccountEvolution,
+  VacationPlan,
   Account,
   AccountRequest,
   BalanceUpdateRequest,
@@ -100,11 +102,19 @@ export const accountsApi = {
   remove: (id: number) => api.delete(`/api/accounts/${id}`),
   /** Registra el saldo en una fecha (hoy si no se indica); las fechas pasadas solo van al historico. */
   recordBalance: (id: number, data: BalanceUpdateRequest) => api.post(`/api/accounts/${id}/balance`, data),
+  /** Saldo de los ultimos 12 meses, intereses y prevision hasta dentro de 12 meses. */
+  evolution: (id: number, forecastMonths = 12, net = false) =>
+    api.get<AccountEvolution>(`/api/accounts/${id}/evolution`, { months: 12, forecastMonths, net }),
 }
 
 export const syncApi = {
   /** Huella de los datos: cambia con cualquier alta, cambio o borrado. */
   version: () => api.get<{ version: string }>('/api/sync'),
+}
+
+export const vacationsApi = {
+  get: (year: number) => api.get<VacationPlan>(`/api/vacations/${year}`),
+  save: (year: number, data: { allowance: number; days: string[] }) => api.put<VacationPlan>(`/api/vacations/${year}`, data),
 }
 
 export const netWorthApi = {

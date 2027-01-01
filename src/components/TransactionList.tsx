@@ -1,5 +1,5 @@
-import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, Check, ChevronDown, Pencil, Repeat, Tag, Trash2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Check, ChevronDown, Pencil, Repeat, Tag, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Category, Transaction, Transfer } from '../api/types'
 import { formatDate, formatDayHeading, formatMoney, paymentMethodLabels } from '../lib/format'
 import { transactionsApi } from '../api/endpoints'
@@ -34,6 +34,8 @@ interface Props {
   /** Recurrentes previstos que aun no se han apuntado (solo en la lista por dias): se ven atenuados y no suman. */
   planned?: Planned[]
   onOpenPlanned?: (p: Planned) => void
+  /** Movimiento recien guardado: se ilumina un momento y, si no se ve, se desplaza hasta el. */
+  highlightId?: number | null
 }
 
 const NO_CATEGORY_COLOR = '#64748b'
@@ -68,7 +70,7 @@ export function Amount({ t, className = '' }: { t: Transaction; className?: stri
   )
 }
 
-type RowProps = { t: Transaction; /** Botones de editar y borrar al pasar el raton (en las tarjetas por dia no, para que el importe quede alineado con el total del dia). */ inlineActions?: boolean } & Pick<Props, 'categories' | 'onEdit' | 'onDelete' | 'selectedIds' | 'onToggleSelect'>
+type RowProps = { t: Transaction; /** Botones de editar y borrar al pasar el raton (en las tarjetas por dia no, para que el importe quede alineado con el total del dia). */ inlineActions?: boolean } & Pick<Props, 'categories' | 'onEdit' | 'onDelete' | 'selectedIds' | 'onToggleSelect' | 'highlightId'>
 
 /** Recurrente previsto: atenuado y con borde discontinuo, porque aun no ha pasado. Tocarlo lleva a gestionarlo. */
 function PlannedRow({ p, onOpen }: { p: Planned; onOpen?: (p: Planned) => void }) {
@@ -130,7 +132,8 @@ function TransferRow({ t, onEdit, onDelete }: { t: Transfer; onEdit?: (t: Transf
           <span className="truncate">{t.description || 'Traspaso'}</span>
         </p>
         <p className="mt-0.5 truncate text-xs text-slate-500">
-          {t.fromAccountName ?? 'Cuenta borrada'} → {t.toAccountName ?? 'Cuenta borrada'}
+          {t.fromAccountName ?? 'Cuenta borrada'} <ArrowRight aria-hidden className="inline size-3 align-[-1px]" />
+          <span className="sr-only">a</span> {t.toAccountName ?? 'Cuenta borrada'}
         </p>
       </div>
       <span className="text-sm font-semibold whitespace-nowrap text-slate-300 tabular-nums">{formatMoney(t.amount, t.currency)}</span>
@@ -155,8 +158,15 @@ function TransferRow({ t, onEdit, onDelete }: { t: Transfer; onEdit?: (t: Transf
   )
 }
 
-function Row({ t, categories, onEdit, onDelete, selectedIds, onToggleSelect, inlineActions = true }: RowProps) {
+function Row({ t, categories, onEdit, onDelete, selectedIds, onToggleSelect, highlightId, inlineActions = true }: RowProps) {
   const [expanded, setExpanded] = useState(false)
+  const highlighted = highlightId === t.id
+  const rowRef = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (!highlighted) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    rowRef.current?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+  }, [highlighted])
   const selecting = onToggleSelect !== undefined
   const selected = selectedIds?.has(t.id) ?? false
   const category = categories?.find((c) => c.id === t.categoryId)
@@ -173,7 +183,7 @@ function Row({ t, categories, onEdit, onDelete, selectedIds, onToggleSelect, inl
 
   const content = (
     <div
-      className={`group flex items-center gap-4 rounded-2xl px-3 py-3 transition-colors ${selected ? 'bg-primary-400/[0.07]' : 'hover:bg-white/[0.025]'}`}
+      className={`group flex items-center gap-4 rounded-2xl px-3 py-3 transition-colors ${selected ? 'bg-primary-400/[0.07]' : 'hover:bg-white/[0.025]'} ${highlighted ? 'animate-saved' : ''}`}
     >
       {selecting && (
         <span
@@ -237,7 +247,7 @@ function Row({ t, categories, onEdit, onDelete, selectedIds, onToggleSelect, inl
   )
 
   return (
-    <li className="-mx-3">
+    <li ref={rowRef} className="-mx-3">
       {selecting ? (
         <div
           role="checkbox"

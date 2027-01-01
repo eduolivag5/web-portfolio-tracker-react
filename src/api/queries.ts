@@ -2,7 +2,7 @@
 // pedirlas por adelantado (prefetchCommon) antes de que se abra la pagina que las necesita.
 import type { QueryClient } from '@tanstack/react-query'
 import { currentMonth, monthRange, shiftMonth } from '../lib/format'
-import { accountsApi, budgetPlanApi, categoriesApi, groupsApi, netWorthApi, plannedMovementsApi, recurringApi, transactionsApi, transfersApi } from './endpoints'
+import { accountsApi, budgetPlanApi, categoriesApi, groupsApi, netWorthApi, plannedMovementsApi, recurringApi, transactionsApi, transfersApi, vacationsApi } from './endpoints'
 
 /** Meses que se ven en el inicio (graficos de flujo y categorias). */
 export const DASHBOARD_MONTHS = 6
@@ -13,6 +13,9 @@ const query = <T>(key: readonly unknown[], fetcher: () => Promise<T>): Query<T> 
 
 export const queries = {
   accounts: (onlyActive = false) => query(['accounts', { onlyActive }], () => accountsApi.list(onlyActive)),
+  vacations: (year: number) => query(['vacations', year], () => vacationsApi.get(year)),
+  accountEvolution: (id: number, forecastMonths = 12, net = false) =>
+    query(['accounts', id, 'evolution', forecastMonths, net], () => accountsApi.evolution(id, forecastMonths, net)),
   categories: () => query(['categories'], () => categoriesApi.list()),
   /** Patrimonio actual. Los precios de cripto se ponen al dia aparte (usePriceRefresh), sin hacer esperar a esto. */
   netWorth: () => query(['net-worth', 'current'], () => netWorthApi.current()),

@@ -53,7 +53,13 @@ async function request<T>(method: string, path: string, options: { query?: Query
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     })
   } catch {
-    throw new ApiError(0, `No se puede conectar con la API${env.apiBaseUrl ? ` (${env.apiBaseUrl})` : ''}. ¿Está en marcha?`)
+    // Sin respuesta no se sabe si el servidor llego a recibirlo: al guardar o borrar no se dice "no se ha guardado"
+    throw new ApiError(
+      0,
+      method === 'GET'
+        ? 'No se ha podido conectar con el servidor. Comprueba la conexión e inténtalo de nuevo.'
+        : 'No se ha podido conectar con el servidor y no sabemos si ha llegado a guardarse. Revisa la lista antes de repetirlo.',
+    )
   }
 
   // Token caducado o no valido: se cierra la sesion y la app vuelve a la pantalla de login

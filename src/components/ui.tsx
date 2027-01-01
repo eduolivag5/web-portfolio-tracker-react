@@ -522,7 +522,7 @@ export function Tabs<T extends string>({
           >
             {o.label}
             {o.count !== undefined && (
-              <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${active ? 'bg-primary-400/15 text-primary-200' : 'bg-white/5 text-slate-500'}`}>
+              <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${active ? 'bg-primary-400/15 text-primary-200' : 'bg-white/5 text-slate-500'}`}>
                 {o.count}
               </span>
             )}
@@ -632,17 +632,30 @@ export function EmptyState({ title, children, icon: Icon = Inbox }: { title: str
         <Icon className="size-5" />
       </span>
       <p className="font-medium text-slate-200">{title}</p>
-      {children && <div className="mt-1 text-sm text-slate-500">{children}</div>}
+      {children && <div className="mt-1 max-w-sm text-sm text-slate-500">{children}</div>}
     </div>
   )
 }
 
 export function ErrorMessage({ error }: { error: unknown }) {
   if (!error) return null
+  return <ErrorBox error={error} />
+}
+
+/**
+ * El aviso de error: lo anuncian los lectores de pantalla (role=alert), entra con un fundido corto y, si ha quedado
+ * fuera de la vista (al final de un formulario largo), se trae a ella. Un error nuevo (key) repite la entrada.
+ */
+function ErrorBox({ error }: { error: unknown }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ref.current?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+  }, [error])
   const message = error instanceof Error ? error.message : String(error)
   const fieldErrors = error instanceof ApiError ? Object.entries(error.fieldErrors) : []
   return (
-    <div className="flex gap-3 rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-200 ring-1 ring-rose-500/20">
+    <div ref={ref} key={message} role="alert" className="flex animate-fade-in gap-3 rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-200 ring-1 ring-rose-500/20">
       <CircleAlert className="mt-0.5 size-4 shrink-0 text-rose-400" />
       <div>
         <p>{message}</p>
@@ -737,6 +750,27 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   // La pagina de detras no se desplaza mientras el panel esta abierto (solo al abrir y cerrar, nunca entre medias)
   useEffect(() => lockPageScroll(), [])
 
+  // En movil, al abrirse el teclado (p. ej. el importe enfocado al abrir) el navegador sube la pagina y la cabecera,
+  // con la flecha para cerrar, quedaba fuera de la pantalla. El panel se ajusta a la parte visible, encima del teclado.
+  const viewportRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const vv = window.visualViewport
+    const el = viewportRef.current
+    if (!vv || !el || window.matchMedia('(min-width: 640px)').matches) return
+    const fit = () => {
+      el.style.top = `${vv.offsetTop}px`
+      el.style.height = `${vv.height}px`
+      el.style.bottom = 'auto'
+    }
+    fit()
+    vv.addEventListener('resize', fit)
+    vv.addEventListener('scroll', fit)
+    return () => {
+      vv.removeEventListener('resize', fit)
+      vv.removeEventListener('scroll', fit)
+    }
+  }, [])
+
   function handleAnimationEnd(e: AnimationEvent<HTMLDivElement>) {
     if (!closing || e.target !== e.currentTarget) return
     ;(afterClose.current ?? onClose)()
@@ -744,7 +778,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 
   return (
     <ModalCloseContext.Provider value={requestClose}>
-      <div className="fixed inset-0 z-50" onMouseDown={() => requestClose()}>
+      <div ref={viewportRef} className="fixed inset-0 z-50" onMouseDown={() => requestClose()}>
         <div aria-hidden className={`absolute inset-0 hidden bg-black/60 backdrop-blur-[2px] sm:block ${closing ? 'animate-fade-out' : 'animate-fade-in'}`} />
         <div
           role="dialog"
@@ -758,7 +792,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         >
           <header className="flex shrink-0 items-center gap-2 border-b border-white/[0.07] px-3 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 sm:px-7 sm:py-5">
             <span className="sm:hidden">
-              <IconButton icon={ArrowLeft} label="Volver" onClick={() => requestClose()} />
+              <IconButton icon={ArrowLeft} label="Cerrar" onClick={() => requestClose()} />
             </span>
             <h2 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight text-white">{title}</h2>
             <span className="hidden sm:block">

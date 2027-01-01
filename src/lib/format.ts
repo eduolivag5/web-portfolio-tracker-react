@@ -80,6 +80,11 @@ export function isOthersAccount(a: Pick<Account, 'ownershipPercent'>): boolean {
 }
 
 /** Porcentaje en formato español: 40 → "40 %", 33.33 → "33,33 %". */
+/** Interes anual con 2 decimales (ej. "2,50%"). */
+export function formatRate(rate: number): string {
+  return rate.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%'
+}
+
 export function formatPercent(value: number): string {
   return `${value.toLocaleString('es-ES', { maximumFractionDigits: 2 })} %`
 }
@@ -158,6 +163,34 @@ export function formatDayHeading(iso: string): string {
   const sameYear = y === new Date().getFullYear()
   const label = date.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) })
   return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+/**
+ * Periodo del mes anterior con el que comparar un mes. Si el mes es el actual (aun no ha terminado), solo hasta el mismo
+ * dia: el 10 de enero se compara con el 1-10 de diciembre, no con diciembre entero (que saldria siempre "mejor").
+ */
+export interface ComparisonPeriod {
+  /** yyyy-MM del mes anterior. */
+  month: string
+  /** Ultimo dia que cuenta, o null si cuenta el mes entero. */
+  lastDay: number | null
+  /** Para los textos: "1-10 dic" o "dic". */
+  label: string
+}
+
+export function comparisonPeriod(month: string): ComparisonPeriod {
+  const previous = shiftMonth(month, -1)
+  const short = formatMonthShort(previous)
+  if (month !== currentMonth()) return { month: previous, lastDay: null, label: short }
+  const day = Number(today().slice(8, 10))
+  const [y, m] = previous.split('-').map(Number)
+  const daysInPrevious = new Date(y, m, 0).getDate()
+  return day >= daysInPrevious ? { month: previous, lastDay: null, label: short } : { month: previous, lastDay: day, label: `${day === 1 ? '1' : `1-${day}`} ${short}` }
+}
+
+/** Si una fecha 'yyyy-MM-dd' cae en el periodo de comparacion. */
+export function inComparisonPeriod(date: string, period: ComparisonPeriod): boolean {
+  return date.startsWith(period.month) && (period.lastDay === null || Number(date.slice(8, 10)) <= period.lastDay)
 }
 
 /** Nombre corto del mes de 'yyyy-MM': 'dic'. */

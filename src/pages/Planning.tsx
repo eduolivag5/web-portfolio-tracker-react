@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, CalendarRange, Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, CalendarRange, Check, ChevronLeft, ChevronRight, TreePalm, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { queries } from '../api/queries'
@@ -55,6 +55,13 @@ export default function Planning() {
               <span className="min-w-12 text-center text-sm font-semibold text-white tabular-nums">{year}</span>
               <IconButton icon={ChevronRight} label="Año siguiente" onClick={() => setYear((y) => y + 1)} />
             </div>
+            <Link
+              to={`/planificacion/vacaciones?año=${year}`}
+              className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-slate-200 ring-1 ring-white/10 transition-colors hover:bg-white/[0.05] hover:text-white"
+            >
+              <TreePalm className="size-4" />
+              Vacaciones
+            </Link>
             <Button icon={Plus} onClick={newMovement}>
               Planificar
             </Button>
@@ -144,7 +151,7 @@ export default function Planning() {
                 </Section>
               )}
 
-              <p className="text-xs leading-relaxed text-slate-500">
+              <p className="max-w-prose text-sm leading-relaxed text-slate-400">
                 Lo que está por llegar cuenta en la previsión del patrimonio de{' '}
                 <Link to="/" className="font-semibold text-slate-300 hover:text-white">
                   Inicio

@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, PiggyBank, Plus, Repeat, ListChecks, Search, SlidersHorizontal, Tag, Tags, X, type LucideIcon } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { recurringApi, recurringTransfersApi, transactionsApi, transfersApi } from '../api/endpoints'
 import { queries } from '../api/queries'
@@ -12,16 +13,29 @@ import { SelectionAction, SelectionBar } from '../components/SelectionBar'
 import { Select } from '../components/Select'
 import CategoryIcon from '../components/CategoryIcon'
 import TransactionList from '../components/TransactionList'
+import { UndoBar } from '../components/UndoBar'
 import { Button, Delta, EmptyState, ErrorMessage, Field, Kpi, KpiStrip, Loading, LoadingRows, Modal, PageHeader, Tabs } from '../components/ui'
 import { useApi } from '../hooks/useApi'
-import { currentMonth, formatDate, formatMoney, formatMonth, formatMonthShort, monthRange, shiftMonth, today } from '../lib/format'
+import { comparisonPeriod, currentMonth, formatDate, formatMoney, formatMonth, formatMonthShort, inComparisonPeriod, monthRange, shiftMonth, today } from '../lib/format'
+import { acceptOwnChanges } from '../lib/liveSync'
 import { plannedFrom } from '../lib/planned'
 import { isRefund, refundsByExpense } from '../lib/refunds'
 import { inputClass } from '../lib/styles'
 import { categoryColor, chartColors, tint } from '../lib/theme'
 import TransactionForm from './TransactionForm'
+import { useSavedHighlight } from '../lib/useSavedHighlight'
 
 type TypeFilter = TransactionType | 'TRANSFER' | 'ALL'
+
+/** Borrado pendiente: se quita de la lista al momento, pero no se borra en la API hasta que pasa el tiempo de deshacer. */
+type PendingDelete = { kind: 'transaction'; item: Transaction } | { kind: 'transfer'; item: Transfer }
+
+/** Tiempo para deshacer un borrado. */
+const UNDO_MS = 6000
+
+function removeNow(p: PendingDelete): Promise<unknown> {
+  return p.kind === 'transaction' ? transactionsApi.remove(p.item.id) : transfersApi.remove(p.item.id)
+}
 
 /** Marca de "todo el tiempo" en lugar de un mes. */
 const ALL = 'all'
@@ -34,6 +48,7 @@ function totals(list: Transaction[]) {
 
 export default function Transactions() {
   const [month, setMonth] = useState(currentMonth())
+  const [savedId, markSaved] = useSavedHighlight()
   // Todo el tiempo en vez de un mes: totales, grafico por meses y gasto por categorias de todo el historico
   const [allTime, setAllTime] = useState(false)
   const [type, setType] = useState<TypeFilter>('ALL')
@@ -57,6 +72,58 @@ export default function Transactions() {
   const [editingTransfer, setEditingTransfer] = useState<Transfer | null>(null)
   const navigate = useNavigate()
   const [actionError, setActionError] = useState<unknown>()
+  const queryClient = useQueryClient()
+  // Borrar no pregunta: se quita de la lista y durante UNDO_MS se puede deshacer; luego se borra de verdad
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null)
+  const pendingRef = useRef<PendingDelete | null>(null)
+  const timerRef = useRef<number | undefined>(undefined)
+
+  async function commitDelete(p: PendingDelete) {
+    try {
+      await removeNow(p)
+    } catch (err) {
+      setActionError(err)
+    }
+    void queryClient.invalidateQueries()
+    acceptOwnChanges()
+  }
+
+  function flushDelete() {
+    window.clearTimeout(timerRef.current)
+    const p = pendingRef.current
+    pendingRef.current = null
+    setPendingDelete(null)
+    if (p) void commitDelete(p)
+  }
+
+  function scheduleDelete(p: PendingDelete) {
+    // Si habia otro pendiente, ese ya se borra
+    flushDelete()
+    pendingRef.current = p
+    setPendingDelete(p)
+    timerRef.current = window.setTimeout(flushDelete, UNDO_MS)
+  }
+
+  function undoDelete() {
+    window.clearTimeout(timerRef.current)
+    pendingRef.current = null
+    setPendingDelete(null)
+  }
+
+  // Al salir de la pagina con un borrado pendiente, se borra ya (no se pierde la orden)
+  useEffect(
+    () => () => {
+      window.clearTimeout(timerRef.current)
+      const p = pendingRef.current
+      if (p) {
+        void removeNow(p).finally(() => {
+          void queryClient.invalidateQueries()
+          acceptOwnChanges()
+        })
+      }
+    },
+    [queryClient],
+  )
 
   const { to } = monthRange(month)
   // Se piden el mes elegido y el anterior (para comparar). Filtro de tipo y busqueda se aplican aqui.
@@ -85,15 +152,16 @@ export default function Transactions() {
   const shownAll = (transactions.data?.month ?? (allTime ? ALL : month)) === ALL
   // En "todo el tiempo", para lo que necesita un mes (grafico diario, recurrentes) se usa el actual
   const shownMonth = shownAll ? currentMonth() : (transactions.data?.month ?? month)
-  const shownPrev = shiftMonth(shownMonth, -1)
+  // Se compara con el mismo periodo del mes anterior: si el mes va por el dia 10, con el 1-10 del anterior
+  const period = comparisonPeriod(shownMonth)
   const ready = transactions.data !== undefined
   const stale = ready && transactions.loading
   const list = transactions.data?.list ?? []
   const all = shownAll ? list : list.filter((t) => t.transactionDate.startsWith(shownMonth))
-  const previous = shownAll ? [] : list.filter((t) => t.transactionDate.startsWith(shownPrev))
+  const previous = shownAll ? [] : list.filter((t) => inComparisonPeriod(t.transactionDate, period))
   const now = totals(all)
   const before = totals(previous)
-  const prevLabel = formatMonthShort(shownPrev)
+  const prevLabel = period.label
   // Indicadores: hueco mientras cargan por primera vez; '—' si fallan
   const kpi = (value: string) => (ready ? value : transactions.error ? '—' : undefined)
 
@@ -155,20 +223,22 @@ export default function Transactions() {
 
   const matches = (t: Transaction) => [t.description, t.categoryName, t.accountName, t.counterparty].some((v) => v?.toLowerCase().includes(query))
   const filterAccountId = accountFilter ? Number(accountFilter) : null
+  const activeFiltersCount = () => [filterAccountId != null, categoryFilter !== '', rangeActive, parseAmount(minFilter) != null || parseAmount(maxFilter) != null].filter(Boolean).length
   const categoryActive = categoryFilter !== ''
   const inCategory = (t: Transaction) => !categoryActive || (categoryFilter === 'none' ? t.categoryId == null : t.categoryId === Number(categoryFilter))
   const min = parseAmount(minFilter)
   const max = parseAmount(maxFilter)
   /** Importe dentro de los limites (mayor o igual que el minimo, menor o igual que el maximo). */
   const inAmount = (value: number) => (min == null || value >= min) && (max == null || value <= max)
-  const visible = listOwn.filter(
-    (t) =>
-      (type === 'ALL' || t.type === type) &&
-      (filterAccountId == null || t.accountId === filterAccountId) &&
-      inCategory(t) &&
-      inAmount(t.netAmount) &&
-      (!query || matches(t) || (refunds.get(t.id) ?? []).some(matches)),
-  )
+  // Todo menos el tipo: asi los contadores de las pestañas cuentan lo que se ve con la busqueda y los filtros
+  const passes = (t: Transaction) =>
+    !(pendingDelete?.kind === 'transaction' && pendingDelete.item.id === t.id) &&
+    (filterAccountId == null || t.accountId === filterAccountId) &&
+    inCategory(t) &&
+    inAmount(t.netAmount) &&
+    (!query || matches(t) || (refunds.get(t.id) ?? []).some(matches))
+  const filteredOwn = listOwn.filter(passes)
+  const visible = filteredOwn.filter((t) => type === 'ALL' || t.type === type)
   // Los previstos no dicen de que cuenta ni categoria son: con esos filtros no se muestran
   const visiblePlanned = sourcePlanned.filter(
     (p) =>
@@ -178,16 +248,26 @@ export default function Transactions() {
       (type === 'ALL' || type === p.kind) &&
       (!query || [p.description, p.detail].some((v) => v.toLowerCase().includes(query))),
   )
-  const visibleTransfers = sourceTransfers.filter(
+  const filteredTransfers = sourceTransfers.filter(
     (t) =>
-      (type === 'ALL' || type === 'TRANSFER') &&
+      !(pendingDelete?.kind === 'transfer' && pendingDelete.item.id === t.id) &&
       // Los traspasos no tienen categoria
       !categoryActive &&
       (filterAccountId == null || t.fromAccountId === filterAccountId || t.toAccountId === filterAccountId) &&
       inAmount(t.amount) &&
       (!query || [t.description, t.fromAccountName, t.toAccountName].some((v) => v?.toLowerCase().includes(query))),
   )
-  const activeFilters = [filterAccountId != null, categoryActive, rangeActive, min != null || max != null].filter(Boolean).length
+  const visibleTransfers = type === 'ALL' || type === 'TRANSFER' ? filteredTransfers : []
+  // Con busqueda o filtros, cuanto suma lo que se ve (los totales de arriba son del mes entero)
+  const narrowed = query !== '' || activeFiltersCount() > 0
+  const visibleIncome = visible.filter((t) => t.type === 'INCOME').reduce((sum, t) => sum + t.netAmount, 0)
+  const visibleExpense = visible.filter((t) => t.type === 'EXPENSE').reduce((sum, t) => sum + t.netAmount, 0)
+  // Con fechas en el filtro, las cifras de arriba son las de esas fechas
+  const rangeTotals = totals(sourceList)
+  const rangeText = `${fromFilter ? formatDate(fromFilter).replace(/ \d{4}$/, '') : 'Inicio'} – ${toFilter ? formatDate(toFilter).replace(/ \d{4}$/, '') : 'hoy'}`
+  const rangeReady = rangeTransactions.data !== undefined
+  const rangeKpi = (value: string) => (rangeReady ? value : rangeTransactions.error ? '—' : undefined)
+  const activeFilters = activeFiltersCount()
 
   /** Al cambiar de pestaña, una categoria del otro tipo (de gasto en Ingresos...) deja de filtrar. */
   function changeType(next: TypeFilter) {
@@ -224,18 +304,19 @@ export default function Transactions() {
   // Tarjeta de categorias: las de mas gasto del mes
   const topCategories = expenseByCategory(own, categories.data ?? [])
 
-  async function handleDeleteTransfer(t: Transfer) {
-    if (!confirm(`¿Eliminar el traspaso de ${t.fromAccountName ?? 'cuenta borrada'} a ${t.toAccountName ?? 'cuenta borrada'}?`)) return
-    try {
-      await transfersApi.remove(t.id)
-      transfers.reload()
-    } catch (err) {
-      setActionError(err)
-    }
+  function handleDeleteTransfer(t: Transfer) {
+    setActionError(undefined)
+    scheduleDelete({ kind: 'transfer', item: t })
   }
 
   async function handleDelete(t: Transaction) {
-    if (!confirm(`¿Eliminar "${t.description}"?`)) return
+    setActionError(undefined)
+    // Los movimientos se pueden deshacer. Las devoluciones van en una lista aparte dentro de su gasto: se confirman
+    if (!isRefund(t)) {
+      scheduleDelete({ kind: 'transaction', item: t })
+      return
+    }
+    if (!confirm(`¿Eliminar la devolución "${t.description}"?`)) return
     try {
       await transactionsApi.remove(t.id)
       transactions.reload()
@@ -258,6 +339,11 @@ export default function Transactions() {
       <MonthSwitcher
         month={month}
         allTime={allTime}
+        range={rangeActive ? rangeText : null}
+        onClearRange={() => {
+          setFromFilter('')
+          setToFilter('')
+        }}
         onChange={(next) => {
           setAllTime(false)
           setMonth(next)
@@ -265,7 +351,14 @@ export default function Transactions() {
         onAllTime={() => setAllTime(true)}
       />
 
-      {shownAll ? (
+      {rangeActive ? (
+        <KpiStrip className="mb-10">
+          <Kpi label="Ingresos" marker={chartColors.income} value={rangeKpi(formatMoney(rangeTotals.income))} footer={<span className="text-xs text-slate-500">{rangeText}</span>} />
+          <Kpi label="Gastos" marker={chartColors.expense} value={rangeKpi(formatMoney(rangeTotals.expense))} footer={<span className="text-xs text-slate-500">{rangeText}</span>} />
+          <Kpi label="Ahorro" value={rangeKpi(formatMoney(rangeTotals.savings))} footer={<span className="text-xs text-slate-500">{rangeText}</span>} />
+          <Kpi label="Movimientos" value={rangeKpi(String(sourceList.length))} footer={<span className="text-xs text-slate-500">{rangeText}</span>} />
+        </KpiStrip>
+      ) : shownAll ? (
         <KpiStrip className="mb-10">
           <Kpi label="Ingresos" marker={chartColors.income} value={kpi(formatMoney(now.income))} footer={<span className="text-xs text-slate-500">{formatMoney(now.income / Math.max(1, monthKeys.length))} al mes</span>} />
           <Kpi label="Gastos" marker={chartColors.expense} value={kpi(formatMoney(now.expense))} footer={<span className="text-xs text-slate-500">{formatMoney(now.expense / Math.max(1, monthKeys.length))} al mes</span>} />
@@ -285,7 +378,7 @@ export default function Transactions() {
         </KpiStrip>
       )}
 
-      {/* Accesos: una fila de 4 en PC, 2 x 2 en movil */}
+      {/* Accesos: 2 x 2 en movil y en una fila en PC, siempre todos a la vista */}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <ShortcutCard
               icon={Repeat}
@@ -329,7 +422,8 @@ export default function Transactions() {
             />
       </div>
 
-      {/* Gasto de cada dia del mes (o de cada mes, en "todo el tiempo"), con su resumen arriba */}
+      {/* Gasto de cada dia del mes (o de cada mes, en "todo el tiempo"), con su resumen arriba. Con fechas en el filtro no sale: seria de otro periodo */}
+      {!rangeActive && (
       <section className={`animate-rise mb-10 rounded-3xl bg-white/[0.03] p-5 ring-1 ring-white/[0.06] transition-opacity duration-200 sm:p-6 ${stale ? 'opacity-50' : ''}`}>
         <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -357,13 +451,14 @@ export default function Transactions() {
         {!ready && !transactions.error ? (
           <Loading className="h-48" />
         ) : shownAll ? (
-          <DailyBars data={monthly} average={monthlyAverage} className="h-48" tickLabel={monthTick} averageLabel="mes" />
+          <DailyBars data={monthly} average={monthlyAverage} className="h-32 sm:h-48" tickLabel={monthTick} averageLabel="mes" />
         ) : (
-          <DailyBars data={daily} average={dailyAverage} className="h-48" />
+          <DailyBars data={daily} average={dailyAverage} className="h-32 sm:h-48" />
         )}
       </section>
+      )}
 
-      {shownAll && ready && (
+      {shownAll && ready && !rangeActive && (
         <AllTimeCategories
           transactions={own}
           categories={categories.data ?? []}
@@ -381,16 +476,16 @@ export default function Transactions() {
             value={type}
             onChange={changeType}
             options={[
-              { value: 'ALL', label: 'Todos', count: listOwn.length },
-              { value: 'EXPENSE', label: 'Gastos', count: listOwn.filter((t) => t.type === 'EXPENSE').length },
-              { value: 'INCOME', label: 'Ingresos', count: listOwn.filter((t) => t.type === 'INCOME').length },
-              ...(sourceTransfers.length > 0 ? [{ value: 'TRANSFER' as const, label: 'Traspasos', count: sourceTransfers.length }] : []),
+              { value: 'ALL', label: 'Todos', count: filteredOwn.length },
+              { value: 'EXPENSE', label: 'Gastos', count: filteredOwn.filter((t) => t.type === 'EXPENSE').length },
+              { value: 'INCOME', label: 'Ingresos', count: filteredOwn.filter((t) => t.type === 'INCOME').length },
+              ...(sourceTransfers.length > 0 ? [{ value: 'TRANSFER' as const, label: 'Traspasos', count: filteredTransfers.length }] : []),
             ]}
           />
           <div className="flex w-full gap-2 sm:w-auto">
             <div className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-500" />
-              <input className={`${inputClass} rounded-full pl-10`} placeholder="Buscar movimiento, categoría…" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <input className={`${inputClass} rounded-full pl-10`} placeholder="Buscar movimientos" aria-label="Buscar movimientos por descripción, categoría o cuenta" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
             <button
               type="button"
@@ -415,7 +510,7 @@ export default function Transactions() {
               }`}
             >
               <ListChecks className="size-4" />
-              <span className="max-sm:sr-only">Seleccionar</span>
+              <span>Seleccionar</span>
             </button>
           </div>
         </div>
@@ -453,12 +548,7 @@ export default function Transactions() {
                 <AmountInput value={maxFilter} onChange={setMaxFilter} placeholder="Sin límite" />
               </Field>
               {activeFilters > 0 && (
-                <div className="col-span-full flex items-center justify-between gap-3">
-                  <p className="text-xs text-slate-500">
-                    {rangeActive
-                      ? `Lista ${fromFilter ? `desde el ${formatDate(fromFilter)}` : 'desde el principio'} ${toFilter ? `hasta el ${formatDate(toFilter)}` : 'hasta hoy'}; los totales de arriba son del mes.`
-                      : 'Los totales de arriba son de todo el mes.'}
-                  </p>
+                <div className="col-span-full flex items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={clearFilters}
@@ -476,6 +566,16 @@ export default function Transactions() {
           <div className="mb-4">
             <ErrorMessage error={actionError} />
           </div>
+        )}
+
+        {narrowed && listReady && type !== 'TRANSFER' && visible.length > 0 && (
+          <p className="mb-4 text-sm text-slate-400 tabular-nums">
+            <span className="font-semibold text-white">
+              {visible.length} {visible.length === 1 ? 'movimiento' : 'movimientos'}
+            </span>
+            {visibleExpense > 0 && <> · −{formatMoney(visibleExpense)} en gastos</>}
+            {visibleIncome > 0 && <span className="text-income-text"> · +{formatMoney(visibleIncome)} en ingresos</span>}
+          </p>
         )}
 
         {!listReady && !listError ? (
@@ -510,10 +610,15 @@ export default function Transactions() {
             onEdit={setEditing}
             onDelete={handleDelete}
             onEditTransfer={setEditingTransfer}
+            highlightId={savedId}
             onDeleteTransfer={handleDeleteTransfer}
           />
         )}
       </section>
+
+      {pendingDelete && !selecting && (
+        <UndoBar message={pendingDelete.kind === 'transfer' ? 'Traspaso borrado' : `«${pendingDelete.item.description}» borrado`} onUndo={undoDelete} />
+      )}
 
       {selecting && (
         <SelectionBar selected={[...selected.values()]} onCancel={stopSelecting}>
@@ -559,8 +664,9 @@ export default function Transactions() {
             accounts={accounts.data ?? []}
             categories={categories.data ?? []}
             onCancel={() => setEditing(null)}
-            onSaved={() => {
+            onSaved={(id) => {
               setEditing(null)
+              markSaved(id)
               transactions.reload()
             }}
           />
@@ -574,15 +680,37 @@ export default function Transactions() {
 function MonthSwitcher({
   month,
   allTime,
+  range,
+  onClearRange,
   onChange,
   onAllTime,
 }: {
   month: string
   allTime: boolean
+  /** Fechas del filtro ("3 nov – 15 dic"): mandan sobre el mes, asi que en su lugar se ven ellas. */
+  range: string | null
+  onClearRange: () => void
   onChange: (month: string) => void
   onAllTime: () => void
 }) {
   const thisMonth = currentMonth()
+  if (range) {
+    return (
+      <div className="-mt-2 mb-8 flex items-center justify-center gap-2 sm:justify-start">
+        <div className="flex items-center gap-1 rounded-full bg-primary-400/10 py-1 pr-1 pl-4 ring-1 ring-primary-400/40">
+          <span className="text-sm font-semibold text-primary-100 tabular-nums">{range}</span>
+          <button
+            type="button"
+            onClick={onClearRange}
+            aria-label="Quitar las fechas y volver al mes"
+            className="grid size-9 place-items-center rounded-full text-primary-200 transition-colors hover:bg-white/5 hover:text-white"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="-mt-2 mb-8 flex items-center justify-center gap-2 sm:justify-start">
       <div className="flex items-center gap-1 rounded-full bg-white/[0.04] p-1 ring-1 ring-white/[0.07]">
@@ -779,7 +907,8 @@ function ShortcutCard({
       </div>
       <p className="mt-3 text-xs font-medium text-slate-400">{title}</p>
       <p className="mt-0.5 truncate text-base font-semibold tracking-tight text-white tabular-nums sm:text-lg">{value}</p>
-      <p className="mt-0.5 truncate text-[11px] text-slate-500">{detail}</p>
+      {/* En movil la tarjeta es estrecha: el detalle ocupa hasta 2 lineas en vez de cortarse */}
+      <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500 lg:line-clamp-1">{detail}</p>
       {children && <div className="mt-auto pt-3">{children}</div>}
     </button>
   )

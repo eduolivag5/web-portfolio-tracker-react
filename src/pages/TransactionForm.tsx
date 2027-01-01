@@ -34,7 +34,8 @@ interface Props {
   transfer?: Transfer
   accounts: Account[]
   categories: Category[]
-  onSaved: () => void
+  /** Recibe el id del movimiento guardado (no en traspasos), para resaltarlo en la lista. */
+  onSaved: (savedId?: number) => void
   onCancel: () => void
 }
 
@@ -198,10 +199,13 @@ export default function TransactionForm({ transaction, transfer, accounts, categ
       reimbursedTransactionId: type !== 'INCOME' ? null : isBizum ? reimbursedId : (transaction?.reimbursedTransactionId ?? null),
     }
     try {
+      let savedId: number
       if (transaction) {
         await transactionsApi.update(transaction.id, data)
+        savedId = transaction.id
       } else {
         const created = await transactionsApi.create(data)
+        savedId = created.id
         if (repeat) {
           await recurringApi.create({
             type,
@@ -219,7 +223,7 @@ export default function TransactionForm({ transaction, transfer, accounts, categ
           })
         }
       }
-      onSaved()
+      onSaved(savedId)
     } catch (err) {
       setError(err)
       setSaving(false)
@@ -333,7 +337,7 @@ export default function TransactionForm({ transaction, transfer, accounts, categ
               />
               {isAuto && (
                 <span
-                  className="pointer-events-none absolute top-1/2 right-3 inline-flex -translate-y-1/2 items-center gap-1 text-[10px] font-semibold tracking-wide text-primary-300 uppercase"
+                  className="pointer-events-none absolute top-1/2 right-3 inline-flex -translate-y-1/2 items-center gap-1 text-[11px] font-semibold tracking-wide text-primary-300 uppercase"
                   title="Descripción automática según la categoría y la fecha. Escribe para cambiarla."
                 >
                   <Sparkles className="size-3" />

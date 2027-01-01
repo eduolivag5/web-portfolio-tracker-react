@@ -15,7 +15,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import type { CryptoEvolutionPoint, NetWorthEvolution, NetWorthPoint } from '../api/types'
+import type { AccountEvolution, CryptoEvolutionPoint, NetWorthEvolution, NetWorthPoint } from '../api/types'
 import { formatCompact, formatMoney, formatSignedMoney } from '../lib/format'
 import { chartColors } from '../lib/theme'
 import { Segmented } from './ui'
@@ -282,7 +282,7 @@ export function CategoryDonut({ slices }: { slices: Slice[] }) {
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-          <p className="text-[10px] font-semibold tracking-[0.16em] text-slate-500 uppercase">Total</p>
+          <p className="text-[11px] font-semibold tracking-[0.16em] text-slate-500 uppercase">Total</p>
           <p className="mt-0.5 text-xl font-semibold tracking-tight text-white tabular-nums">{formatMoney(total)}</p>
         </div>
       </div>
@@ -377,11 +377,11 @@ function monthLabel(iso: string): string {
   return `${new Date(y, m - 1, 1).toLocaleDateString('es-ES', { month: 'short' }).replace('.', '')} ${String(y).slice(2)}`
 }
 
-function LineKey({ dashed, label }: { dashed?: boolean; label: string }) {
+function LineKey({ dashed, label, color = NET_WORTH_COLOR, faint }: { dashed?: boolean; label: string; color?: string; faint?: boolean }) {
   return (
     <span className="flex items-center gap-2 text-xs text-slate-400">
       <svg width="22" height="8" aria-hidden>
-        <line x1="1" y1="4" x2="21" y2="4" stroke={NET_WORTH_COLOR} strokeWidth="2" strokeLinecap="round" strokeDasharray={dashed ? '4 4' : undefined} />
+        <line x1="1" y1="4" x2="21" y2="4" stroke={color} strokeOpacity={faint ? 0.45 : 1} strokeWidth="2" strokeLinecap="round" strokeDasharray={dashed ? '4 4' : undefined} />
       </svg>
       {label}
     </span>
@@ -558,6 +558,133 @@ export function NetWorthChart({ evolution }: { evolution: NetWorthEvolution }) {
           </tbody>
         </table>
       )}
+    </div>
+  )
+}
+
+// ---------- Saldo de una cuenta, con intereses y prevision ----------
+
+interface AccountDatum {
+  label: string
+  date: string
+  kind: 'actual' | 'forecast'
+  actual?: number
+  forecast?: number
+  without?: number
+  interest: number
+  /** Recurrentes y traspasos fijos previstos ese mes. */
+  recurring?: number
+}
+
+/**
+ * Saldo real de una cuenta (linea continua) y previsto (discontinua) con sus intereses. Si da intereses, una segunda
+ * linea tenue muestra como quedaria sin ellos: la distancia entre las dos es lo que aportan los intereses.
+ */
+export function AccountEvolutionChart({ evolution, color = NET_WORTH_COLOR }: { evolution: AccountEvolution; color?: string }) {
+  const { history, forecast, currency } = evolution
+  const earns = evolution.annualInterestRate != null
+  const data: AccountDatum[] = history.map((p, i) => {
+    const isLast = i === history.length - 1
+    return {
+      label: isLast ? 'Hoy' : monthLabel(p.date),
+      date: p.date,
+      kind: 'actual',
+      actual: p.balance,
+      interest: p.interest,
+      // El ultimo punto real abre tambien las lineas de la prevision
+      ...(isLast ? { forecast: p.balance, without: p.balance } : {}),
+    }
+  })
+  for (const f of forecast) {
+    data.push({ label: monthLabel(f.date), date: f.date, kind: 'forecast', forecast: f.balance, without: f.withoutInterest, interest: f.interest, recurring: f.recurring })
+  }
+  const values = [...history.map((p) => p.balance), ...forecast.flatMap((f) => [f.balance, f.withoutInterest])]
+  const ticks = niceRange(Math.min(...values), Math.max(...values))
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap gap-x-5 gap-y-2">
+        <LineKey label="Real" color={color} />
+        <LineKey dashed label={earns ? 'Previsión con intereses' : 'Previsión'} color={color} />
+        {earns && <LineKey dashed faint label="Sin intereses" color={color} />}
+      </div>
+      <div className="-ml-2 h-64 sm:h-72">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={data} margin={{ top: 20, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} stroke={chartColors.grid} strokeWidth={1} />
+            <XAxis dataKey="label" axisLine={false} tickLine={false} tick={axisTick} dy={8} interval="preserveStartEnd" minTickGap={18} />
+            <YAxis
+              ticks={ticks}
+              domain={[ticks[0], ticks[ticks.length - 1]]}
+              axisLine={false}
+              tickLine={false}
+              tick={axisTick}
+              tickFormatter={(v: number) => formatCompact(v)}
+              width={56}
+            />
+            <Tooltip
+              cursor={{ stroke: chartColors.reference, strokeWidth: 1, strokeOpacity: 0.5 }}
+              content={({ active, payload }) => {
+                const d = payload?.[0]?.payload as AccountDatum | undefined
+                if (!active || !d) return null
+                const [yy, mm] = d.date.split('-').map(Number)
+                const month = new Date(yy, mm - 1, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }).replace(' de ', ' ')
+                if (d.kind === 'actual') {
+                  return (
+                    <TooltipBox
+                      title={d.label === 'Hoy' ? 'Hoy' : month}
+                      rows={[
+                        { color, label: 'Saldo', value: formatMoney(d.actual ?? 0, currency) },
+                        ...(d.interest ? [{ label: 'Intereses del mes', value: formatSignedMoney(d.interest, currency) }] : []),
+                      ]}
+                    />
+                  )
+                }
+                return (
+                  <TooltipBox
+                    title={`${month} · previsión`}
+                    rows={[
+                      { color, label: 'Saldo previsto', value: formatMoney(d.forecast ?? 0, currency) },
+                      ...(d.recurring ? [{ label: 'Recurrentes del mes', value: formatSignedMoney(d.recurring, currency) }] : []),
+                      ...(earns
+                        ? [
+                            { label: 'Intereses del mes', value: formatSignedMoney(d.interest, currency) },
+                            { label: 'Sin intereses', value: formatMoney(d.without ?? 0, currency) },
+                          ]
+                        : []),
+                    ]}
+                  />
+                )
+              }}
+            />
+            <Area dataKey="actual" baseValue={ticks[0]} stroke="none" fill={color} fillOpacity={0.08} isAnimationActive={false} activeDot={false} />
+            <ReferenceLine x="Hoy" stroke={chartColors.reference} strokeWidth={1.5} strokeDasharray="6 4" label={{ value: 'Hoy', position: 'top', fill: chartColors.reference, fontSize: 11 }} />
+            {earns && (
+              <Line dataKey="without" stroke={color} strokeOpacity={0.45} strokeWidth={1.5} strokeDasharray="3 4" dot={false} activeDot={false} isAnimationActive={false} />
+            )}
+            <Line
+              dataKey="forecast"
+              stroke={color}
+              strokeWidth={2}
+              strokeDasharray="6 5"
+              strokeLinecap="round"
+              dot={false}
+              activeDot={{ r: 5, fill: color, stroke: chartColors.surface, strokeWidth: 2 }}
+              isAnimationActive={false}
+            />
+            <Line
+              dataKey="actual"
+              stroke={color}
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              dot={false}
+              activeDot={{ r: 5, fill: color, stroke: chartColors.surface, strokeWidth: 2 }}
+              isAnimationActive={false}
+            />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
     </div>
   )
 }

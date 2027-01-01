@@ -1,6 +1,6 @@
 import { Bitcoin, ChartLine, ChevronDown, ChevronRight, History, Landmark, Pencil, PiggyBank, Plus, Trash2, TrendingUp, UserRound, Wallet, type LucideIcon } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { accountsApi } from '../api/endpoints'
 import { queries } from '../api/queries'
 import type { Account, AccountRequest, AccountType, Frequency } from '../api/types'
@@ -19,6 +19,7 @@ import {
   formatDate,
   formatMoney,
   formatPercent,
+  formatRate,
   frequencyLabels,
   isOthersAccount,
   isPartlyOwned,
@@ -37,6 +38,7 @@ export default function Accounts() {
   const netWorth = useApi(...queries.netWorth())
   const [editing, setEditing] = useState<Account | 'new' | null>(null)
   const [recording, setRecording] = useState<Account | null>(null)
+  const navigate = useNavigate()
   const [actionError, setActionError] = useState<unknown>()
 
   function reload() {
@@ -84,7 +86,7 @@ export default function Accounts() {
   const grandTotal = mineTotal + crypto + investments
   const sliceTotal = slices.reduce((sum, x) => sum + x.value, 0)
 
-  const rowProps = { onEdit: (a: Account) => setEditing(a), onRecord: (a: Account) => setRecording(a), onDelete: handleDelete }
+  const rowProps = { onOpen: (a: Account) => navigate(`/cuentas/${a.id}`), onEdit: (a: Account) => setEditing(a), onRecord: (a: Account) => setRecording(a), onDelete: handleDelete }
 
   return (
     <>
@@ -235,6 +237,7 @@ function AccountTable({
   accounts,
   total,
   colors,
+  onOpen,
   onEdit,
   onRecord,
   onDelete,
@@ -243,6 +246,8 @@ function AccountTable({
   /** Si se indica, se muestra el peso de cada cuenta sobre este total. */
   total?: number
   colors: Map<number, string>
+  /** Abre el detalle de la cuenta, con la grafica de su saldo. */
+  onOpen: (a: Account) => void
   onEdit: (a: Account) => void
   onRecord: (a: Account) => void
   onDelete: (a: Account) => void
@@ -257,9 +262,9 @@ function AccountTable({
         return (
           // Vacia o de otra persona: algo apagada (no te afecta), pero se puede seguir editando
           <li key={a.id} className={`-mx-3 ${isDimmed(a) ? 'opacity-65 transition-opacity hover:opacity-100' : ''}`}>
-            {/* Movil: deslizar a la izquierda para registrar saldo, editar o borrar (y tocar la fila para editar) */}
+            {/* Movil: deslizar a la izquierda para registrar saldo, editar o borrar. Tocar la fila abre su detalle */}
             <SwipeableRow
-              onTap={() => onEdit(a)}
+              onTap={() => onOpen(a)}
               actions={[
                 { key: 'record', label: 'Saldo', icon: History, className: 'bg-gain text-white', onClick: () => onRecord(a) },
                 { key: 'edit', label: 'Editar', icon: Pencil, className: 'bg-slate-600 text-white', onClick: () => onEdit(a) },
@@ -427,7 +432,7 @@ const depositTerms = [3, 6, 12, 18, 24, 36]
 /** Frecuencias de pago de intereses que se ofrecen en un deposito ('' = al vencimiento). */
 const depositFrequencies: Frequency[] = ['MONTHLY', 'QUARTERLY', 'SEMIANNUAL', 'ANNUAL']
 
-function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSaved: () => void; onCancel: () => void }) {
+export function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSaved: () => void; onCancel: () => void }) {
   const [name, setName] = useState(account?.name ?? '')
   const [type, setType] = useState<AccountType>(account?.type ?? 'CHECKING')
   const [institution, setInstitution] = useState(account?.institution ?? '')
@@ -538,6 +543,13 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
           </Field>
         )}
       </div>
+      {showRate && !['LOAN', 'MORTGAGE', 'CREDIT_CARD'].includes(type) && (
+        <p className="-mt-2 max-w-prose text-xs leading-relaxed text-slate-400">
+          {type === 'DEPOSIT'
+            ? 'Con interés, cada último día de mes se apunta solo un ingreso «Intereses de …»: capital × interés ÷ 12, en bruto. Interés simple: lo cobrado no genera más intereses.'
+            : 'Con interés, cada último día de mes se apunta solo un ingreso «Intereses de …»: saldo a fin de mes × interés ÷ 12, en bruto. Interés compuesto: lo cobrado se suma al saldo y genera intereses los meses siguientes.'}
+        </p>
+      )}
 
       {showOwnership ? (
         <div className="space-y-3 rounded-2xl p-4 ring-1 ring-white/[0.08]">
@@ -674,7 +686,7 @@ function AccountForm({ account, onSaved, onCancel }: { account?: Account; onSave
 }
 
 /** Guarda el saldo de una cuenta en una fecha. Con fechas pasadas se rellena el historico (y la evolucion del patrimonio). */
-function BalanceForm({ account, onSaved, onCancel }: { account: Account; onSaved: () => void; onCancel: () => void }) {
+export function BalanceForm({ account, onSaved, onCancel }: { account: Account; onSaved: () => void; onCancel: () => void }) {
   const [date, setDate] = useState(today())
   const [balance, setBalance] = useState(String(account.currentBalance))
   const [notes, setNotes] = useState('')
@@ -717,10 +729,6 @@ function BalanceForm({ account, onSaved, onCancel }: { account: Account; onSaved
 }
 
 /** 2.5 -> '2,50%' (siempre dos decimales) */
-function formatRate(rate: number): string {
-  return rate.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%'
-}
-
 /** Hueco mientras cargan las cuentas: el donut con su leyenda y las tarjetas de cada tipo de cuenta. */
 function AccountsSkeleton() {
   return (

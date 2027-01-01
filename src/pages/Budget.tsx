@@ -164,7 +164,7 @@ function ThisMonth({
   const projected = goal ? Math.max(0, Math.min(100, (current.projectedSavings / goal) * 100)) : 0
 
   return (
-    <section className="animate-rise rounded-3xl bg-white/[0.03] p-6 ring-1 ring-white/[0.06] sm:p-7">
+    <section className="animate-rise">
       <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:justify-between">
         {/* Lo que se puede gastar */}
         <div className="min-w-0">
@@ -393,7 +393,7 @@ function MonthTile({ month: m, isCurrent, projected }: { month: BudgetMonthStatu
     >
       <p className="text-xs font-medium text-slate-400 capitalize">{formatMonthShort(m.month)}</p>
       <p className={`mt-0.5 truncate text-[15px] font-semibold tracking-tight tabular-nums ${amountTone}`}>{signed(m.savings)}</p>
-      <p className="truncate text-[10px] text-slate-500">{note}</p>
+      <p className="truncate text-[11px] text-slate-500">{note}</p>
     </li>
   )
 }
@@ -459,7 +459,7 @@ function SavingsBars({ months }: { months: BudgetMonthStatus[] }) {
       </div>
       <div className="mt-2 flex gap-1.5 sm:gap-2.5">
         {months.map((m) => (
-          <span key={m.month} className="flex-1 truncate text-center text-[10px] text-slate-500 capitalize">
+          <span key={m.month} className="flex-1 truncate text-center text-[11px] text-slate-500 capitalize">
             {formatMonthShort(m.month)}
           </span>
         ))}
@@ -612,7 +612,7 @@ function signed(value: number): string {
 function BudgetSkeleton() {
   return (
     <div className="space-y-10" aria-busy>
-      <section className="rounded-3xl bg-white/[0.03] p-6 ring-1 ring-white/[0.06] sm:p-7">
+      <section>
         <div className="flex flex-col gap-8 lg:flex-row lg:justify-between">
           <div>
             <Skeleton className="h-4 w-28" />

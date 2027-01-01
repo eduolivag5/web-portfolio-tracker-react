@@ -105,7 +105,7 @@ export function RecurringCalendar({
       <div className={`transition-opacity ${upcoming.loading ? 'opacity-50' : ''}`}>
         <div className="mb-1 grid grid-cols-7 gap-0.5">
           {WEEKDAYS.map((d) => (
-            <span key={d} className="text-center text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+            <span key={d} className="text-center text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
               {d}
             </span>
           ))}

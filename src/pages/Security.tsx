@@ -1,10 +1,11 @@
-import { Cloud, KeyRound, Plus, ScanFace, ShieldCheck, ShieldAlert, Smartphone, Trash2 } from 'lucide-react'
+import { Cloud, KeyRound, LogOut, Plus, ScanFace, ShieldCheck, ShieldAlert, Smartphone, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import { devicesApi, passkeysApi } from '../api/endpoints'
 import type { Passkey, TrustedDeviceInfo } from '../api/types'
 import { Button, EmptyState, ErrorMessage, Field, FormActions, IconButton, LoadingRows, Modal, PageHeader, Section } from '../components/ui'
 import { useApi } from '../hooks/useApi'
+import { clearSession } from '../lib/auth'
 import { inputClass } from '../lib/styles'
 import { confirmWithPasskey } from '../lib/stepUp'
 import { forgetTrustedDevice, loadTrustedDevice } from '../lib/trustedDevice'
@@ -102,6 +103,13 @@ export default function Security() {
 
       {enabled && <TrustedDevicesSection />}
 
+      {/* En movil no hay barra lateral: cerrar sesion esta aqui, y no en la cabecera del inicio, donde se pulsaba sin querer */}
+      <div className="mt-10 border-t border-white/[0.07] pt-6 lg:hidden">
+        <Button variant="secondary" icon={LogOut} onClick={clearSession} className="w-full">
+          Cerrar sesión
+        </Button>
+      </div>
+
       {adding && (
         <Modal title="Añadir passkey" onClose={() => setAdding(false)}>
           <AddPasskeyForm
@@ -186,7 +194,7 @@ function TrustedDevicesSection() {
                 <p className="flex items-center gap-2 truncate font-medium text-slate-100">
                   {d.name}
                   {d.deviceId === currentId && (
-                    <span className="rounded-full bg-primary-500/15 px-2 py-0.5 text-[10px] font-semibold text-primary-200">Este dispositivo</span>
+                    <span className="rounded-full bg-primary-500/15 px-2 py-0.5 text-[11px] font-semibold text-primary-200">Este dispositivo</span>
                   )}
                 </p>
                 <p className="text-xs text-slate-500">
