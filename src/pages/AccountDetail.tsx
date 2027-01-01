@@ -131,8 +131,8 @@ export default function AccountDetail() {
                 ? a?.type === 'DEPOSIT'
                   ? `A fin de mes, los intereses en bruto: capital × ${formatRate(e.annualInterestRate!)} ÷ 12, con interés simple (lo cobrado no genera más intereses).`
                   : `A fin de mes, los intereses en bruto: saldo × ${formatRate(e.annualInterestRate!)} ÷ 12, con interés compuesto (los de cada mes se suman al saldo y generan intereses los siguientes).`
-                : 'Esta cuenta no tiene interés anual: si lo tiene, añádelo al editarla y se apuntará solo cada fin de mes.'}
-              {earns && net && ' Con «Neto», los intereses previstos van descontado el 19 % de retención; los de meses pasados se ven tal como se apuntaron.'}
+                : 'Esta cuenta no tiene interés anual: si lo tiene, añádelo al editarla y la previsión contará sus intereses.'}
+              {earns && net && ' Con «Neto», los intereses previstos van descontado el 19 % de retención; los de meses pasados se ven tal como los apuntaste.'}
             </p>
           </Section>
 

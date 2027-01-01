@@ -546,8 +546,8 @@ export function AccountForm({ account, onSaved, onCancel }: { account?: Account;
       {showRate && !['LOAN', 'MORTGAGE', 'CREDIT_CARD'].includes(type) && (
         <p className="-mt-2 max-w-prose text-xs leading-relaxed text-slate-400">
           {type === 'DEPOSIT'
-            ? 'Con interés, cada último día de mes se apunta solo un ingreso «Intereses de …»: capital × interés ÷ 12, en bruto. Interés simple: lo cobrado no genera más intereses.'
-            : 'Con interés, cada último día de mes se apunta solo un ingreso «Intereses de …»: saldo a fin de mes × interés ÷ 12, en bruto. Interés compuesto: lo cobrado se suma al saldo y genera intereses los meses siguientes.'}
+            ? 'La previsión de la cuenta suma cada fin de mes capital × interés ÷ 12. Interés simple: lo cobrado no genera más intereses. Los intereses que cobres apúntalos como ingreso.'
+            : 'La previsión de la cuenta suma cada fin de mes saldo × interés ÷ 12. Interés compuesto: lo cobrado se suma al saldo y genera intereses los meses siguientes. Los intereses que cobres apúntalos como ingreso.'}
         </p>
       )}
 
