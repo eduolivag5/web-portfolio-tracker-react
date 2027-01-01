@@ -359,7 +359,7 @@ export interface PlannedMovementRequest {
 }
 
 /** TREND: tendencia del historico. SAVINGS: ahorro medio de los movimientos (poco historico). NONE: sin datos. */
-export type ForecastMethod = 'TREND' | 'SAVINGS' | 'NONE'
+export type ForecastMethod = 'ACCOUNTS' | 'NONE'
 
 /** Valor de 1 unidad de `currency` en la moneda base (EUR). */
 export interface ExchangeRate {

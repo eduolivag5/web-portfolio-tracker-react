@@ -1,15 +1,20 @@
-import { ArrowLeft, History, Pencil } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowLeft, ArrowRight, History, Pencil } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { queries } from '../api/queries'
-import type { AccountEvolution } from '../api/types'
+import { transactionsApi, transfersApi } from '../api/endpoints'
+import type { AccountEvolution, Transaction, Transfer } from '../api/types'
 import { AccountAvatar } from '../components/AccountAvatar'
 import { AccountEvolutionChart } from '../components/charts'
-import { ErrorMessage, IconButton, Modal, PageHeader, Section, Segmented, Skeleton } from '../components/ui'
+import TransactionList from '../components/TransactionList'
+import { EmptyState, ErrorMessage, IconButton, LoadingRows, Modal, PageHeader, Section, Segmented, Skeleton } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { accountBrandColors } from '../lib/banks'
 import { accountTypeLabels, formatMoney, formatRate, formatSignedMoney, isPartlyOwned, ownedBalance } from '../lib/format'
+import { isRefund } from '../lib/refunds'
+import { useSavedHighlight } from '../lib/useSavedHighlight'
 import { AccountForm, BalanceForm } from './Accounts'
+import TransactionForm from './TransactionForm'
 
 /**
  * Pagina de una cuenta: saldo, grafica con la prevision del proximo año y el desglose mes a mes de lo que entra
@@ -23,6 +28,12 @@ export default function AccountDetail() {
   const evolution = useApi(...queries.accountEvolution(id, Number(years) * 12, net))
   const [editing, setEditing] = useState(false)
   const [recording, setRecording] = useState(false)
+  // Sus movimientos y traspasos (las claves empiezan como las demas, asi se recargan al guardar en cualquier sitio)
+  const transactions = useApi(['transactions', 'account', id], () => transactionsApi.list({ accountId: id }))
+  const transfers = useApi(['transfers', 'account', id], () => transfersApi.list({ accountId: id }))
+  const categories = useApi(...queries.categories())
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
+  const [savedId, markSaved] = useSavedHighlight()
   const a = accounts.data?.find((x) => x.id === id)
   const color = accounts.data ? accountBrandColors(accounts.data).get(id) : undefined
   const e = evolution.data
@@ -32,6 +43,7 @@ export default function AccountDetail() {
 
   function reload() {
     accounts.reload()
+    evolution.reload()
   }
 
   if (accounts.data && !a) {
@@ -137,6 +149,38 @@ export default function AccountDetail() {
           </Section>
 
           <div className="mt-12">
+            <Section
+              title="Últimos movimientos"
+              actions={
+                <Link
+                  to={`/movimientos?cuenta=${id}`}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-slate-300 transition-colors hover:text-white"
+                >
+                  Ver todos <ArrowRight className="size-3.5" />
+                </Link>
+              }
+            >
+              <Recent
+                transactions={transactions.data}
+                transfers={transfers.data}
+                loading={transactions.loading || transfers.loading}
+                error={transactions.error ?? transfers.error}
+                list={(recent) => (
+                  <TransactionList
+                    transactions={recent.transactions}
+                    transfers={recent.transfers}
+                    grouped
+                    dayCards
+                    categories={categories.data}
+                    onEdit={setEditingTransaction}
+                    highlightId={savedId}
+                  />
+                )}
+              />
+            </Section>
+          </div>
+
+          <div className="mt-12">
             <Section title="Desglose mes a mes">
               <Breakdown evolution={e} earns={earns} byYear={Number(years) > 2} />
             </Section>
@@ -151,6 +195,22 @@ export default function AccountDetail() {
             onCancel={() => setEditing(false)}
             onSaved={() => {
               setEditing(false)
+              reload()
+            }}
+          />
+        </Modal>
+      )}
+      {editingTransaction && (
+        <Modal title="Editar movimiento" onClose={() => setEditingTransaction(null)}>
+          <TransactionForm
+            transaction={editingTransaction}
+            accounts={accounts.data ?? []}
+            categories={categories.data ?? []}
+            onCancel={() => setEditingTransaction(null)}
+            onSaved={(savedTransactionId) => {
+              setEditingTransaction(null)
+              markSaved(savedTransactionId)
+              transactions.reload()
               reload()
             }}
           />
@@ -312,4 +372,36 @@ function capitalize(text: string): string {
 
 function sum(values: number[]): number {
   return values.reduce((total, v) => total + v, 0)
+}
+
+/** Cuantos movimientos y traspasos se ven: los mas recientes, contando los dos juntos. */
+const RECENT = 10
+
+/** Los ultimos movimientos y traspasos de la cuenta, mezclados por fecha; los del dia del ultimo se ven todos. */
+function Recent({
+  transactions,
+  transfers,
+  loading,
+  error,
+  list,
+}: {
+  transactions?: Transaction[]
+  transfers?: Transfer[]
+  loading: boolean
+  error: unknown
+  list: (recent: { transactions: Transaction[]; transfers: Transfer[] }) => ReactNode
+}) {
+  if (error) return <ErrorMessage error={error} />
+  if (!transactions || !transfers) return loading ? <LoadingRows rows={4} /> : null
+  // Las devoluciones van dentro de su gasto: no cuentan para el limite
+  const dates = [
+    ...transactions.filter((t) => !isRefund(t)).map((t) => t.transactionDate),
+    ...transfers.map((t) => t.transferDate),
+  ].sort((x, y) => y.localeCompare(x))
+  if (dates.length === 0) return <EmptyState title="Esta cuenta aún no tiene movimientos">Los que apuntes en ella aparecerán aquí.</EmptyState>
+  const since = dates[Math.min(RECENT, dates.length) - 1]
+  return list({
+    transactions: transactions.filter((t) => t.transactionDate >= since),
+    transfers: transfers.filter((t) => t.transferDate >= since),
+  })
 }

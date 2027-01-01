@@ -1,9 +1,9 @@
 import { ArrowLeftRight, CalendarRange, ChartLine, House, LogOut, PiggyBank, Plus, ShieldCheck, Wallet } from 'lucide-react'
-import { Suspense, lazy, useLayoutEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { Suspense, lazy, useState } from 'react'
+import { NavLink, useLocation } from 'react-router'
 import { useLiveSync } from '../hooks/useLiveSync'
 import { usePriceRefresh } from '../hooks/usePriceRefresh'
-import { PageSkeleton } from './AppShellSkeleton'
+import { PageGate } from './PageGate'
 import { clearSession } from '../lib/auth'
 import { AppLogo } from './AppLogo'
 
@@ -40,11 +40,6 @@ export default function Layout() {
   // Precios de cripto, acciones y fondos al dia en segundo plano (el patrimonio no los espera)
   usePriceRefresh()
   const [adding, setAdding] = useState(false)
-
-  // Al cambiar de pagina se empieza arriba, sin animar el scroll (el smooth del CSS es para lo demas)
-  useLayoutEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' })
-  }, [pathname])
 
   return (
     <div className="min-h-screen lg:flex">
@@ -143,11 +138,9 @@ export default function Layout() {
 
       {/* En movil: arriba se respeta el area segura (notch) y abajo queda hueco para la barra de navegacion */}
       <main className="min-w-0 flex-1 px-5 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-8 lg:px-12 lg:py-10">
-        <div key={pathname} className="mx-auto max-w-7xl animate-page-in">
-          {/* Mientras llega el codigo de la pagina (solo la primera vez que se abre) */}
-          <Suspense fallback={<PageSkeleton />}>
-            <Outlet />
-          </Suspense>
+        <div className="mx-auto max-w-7xl">
+          {/* Cada pagina aparece entera cuando tiene sus datos; mientras, se sigue viendo la anterior */}
+          <PageGate />
         </div>
       </main>
 

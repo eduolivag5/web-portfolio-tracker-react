@@ -365,7 +365,7 @@ function NetWorthSection({ evolution }: { evolution: NetWorthEvolution }) {
           )}
         </div>
         <div>
-          <p className="text-xs text-slate-400">Tendencia</p>
+          <p className="text-xs text-slate-400">Cambio medio</p>
           <p className="mt-1 text-lg font-semibold tracking-tight text-white tabular-nums">
             {evolution.monthlyChange === null ? '—' : `${evolution.monthlyChange >= 0 ? '+' : '−'}${formatMoney(Math.abs(evolution.monthlyChange))}`}
             {evolution.monthlyChange !== null && <span className="ml-1 text-sm font-medium text-slate-400">/mes</span>}
@@ -380,7 +380,6 @@ function NetWorthSection({ evolution }: { evolution: NetWorthEvolution }) {
 
 /** De donde sale la prevision: el metodo que ha usado la API y con que datos. */
 function ForecastExplanation({ evolution }: { evolution: NetWorthEvolution }) {
-  const months = evolution.history.length
   const change = evolution.monthlyChange
   const perMonth = change === null ? '' : `${change >= 0 ? '+' : '−'}${formatMoney(Math.abs(change))} al mes`
   const end = evolution.forecast[evolution.forecast.length - 1]
@@ -394,22 +393,15 @@ function ForecastExplanation({ evolution }: { evolution: NetWorthEvolution }) {
         ¿En qué se basa la previsión?
       </summary>
       <div className="mt-3 max-w-prose space-y-2 text-sm leading-relaxed text-slate-400">
-        {evolution.method === 'TREND' && (
+        {evolution.method === 'ACCOUNTS' && (
           <p>
-            Sigue la <span className="text-slate-200">tendencia de tu patrimonio</span> en los últimos {months} meses: la recta que mejor se ajusta a
-            ellos sube o baja <span className="font-semibold text-slate-200 tabular-nums">{perMonth}</span>, y se prolonga desde lo que tienes hoy.
+            Es la <span className="text-slate-200">suma de la previsión de cada cuenta</span>, la misma que ves en su página: parte de lo que tienes
+            hoy y añade sus recurrentes y traspasos fijos en sus fechas, lo habitual de sus otros movimientos (la mediana de los últimos meses
+            completos, y solo si tiene al menos 3) y los intereses que da. De media, <span className="font-semibold text-slate-200 tabular-nums">{perMonth}</span>.
+            Las deudas restan.
           </p>
         )}
-        {evolution.method === 'SAVINGS' && (
-          <p>
-            Aún hay poco histórico de patrimonio (menos de 3 meses), así que parte de lo que tienes hoy y suma cada mes tu{' '}
-            <span className="text-slate-200">ahorro medio</span> (ingresos menos gastos, con los Bizum devueltos ya descontados) de los últimos meses
-            completos con movimientos, hasta 6: <span className="font-semibold text-slate-200 tabular-nums">{perMonth}</span>.
-          </p>
-        )}
-        {evolution.method === 'NONE' && (
-          <p>Todavía no hay previsión: hace falta al menos un mes completo con movimientos o tres meses de saldos registrados.</p>
-        )}
+        {evolution.method === 'NONE' && <p>Todavía no hay previsión: primero añade una cuenta.</p>}
         {evolution.method !== 'NONE' && (
           <p>
             La zona sombreada es el margen en el que debería quedar con un 80 % de probabilidad si sigues al mismo ritmo. Se abre con el tiempo
@@ -419,8 +411,8 @@ function ForecastExplanation({ evolution }: { evolution: NetWorthEvolution }) {
         {planned !== 0 ? (
           <p>
             Además, cuenta lo que has <span className="text-slate-200">planificado</span> (los ingresos suman y los gastos restan):{' '}
-            <span className="font-semibold text-slate-200 tabular-nums">{formatSignedMoney(planned)}</span> hasta {endLabel}. La tendencia ya incluye tus ingresos y gastos de
-            siempre, así que solo se cuentan aparte los que planificas.
+            <span className="font-semibold text-slate-200 tabular-nums">{formatSignedMoney(planned)}</span> hasta {endLabel}. Las cuentas ya incluyen sus recurrentes y lo
+            habitual de cada mes, así que solo se cuentan aparte los que planificas.
           </p>
         ) : (
           <p>
@@ -429,8 +421,8 @@ function ForecastExplanation({ evolution }: { evolution: NetWorthEvolution }) {
           </p>
         )}
         <p>
-          Las inversiones y criptomonedas se valoran a precio de hoy (también en meses
-          pasados), y de las cuentas compartidas solo cuenta tu parte.
+          Las inversiones y criptomonedas se valoran a precio de hoy (también en meses pasados y en la previsión, que no las hace crecer),
+          y de las cuentas compartidas solo cuenta tu parte.
         </p>
       </div>
     </details>

@@ -156,7 +156,7 @@ export default function Planning() {
                 <Link to="/" className="font-semibold text-slate-300 hover:text-white">
                   Inicio
                 </Link>
-                : los ingresos suman y los gastos restan. La previsión ya sigue la tendencia de tus ingresos y gastos de siempre, así que apunta aquí solo
+                : los ingresos suman y los gastos restan. La previsión ya cuenta tus recurrentes y lo habitual de cada cuenta, así que apunta aquí solo
                 lo extraordinario o lo que aún no tienes (si ya cobras la nómina o pagas los suministros cada mes, no los planifiques o contarán dos
                 veces). Marca los puntuales como hechos cuando lleguen.
               </p>

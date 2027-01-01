@@ -61,7 +61,8 @@ export default function Transactions() {
   const [grouping, setGrouping] = useState(false)
   const groups = useApi(...queries.groups())
   const budget = useApi(...queries.budgetOverview())
-  const [accountFilter, setAccountFilter] = useState('')
+  // Desde la pagina de una cuenta se llega con ?cuenta=id: la lista sale ya filtrada por ella
+  const [accountFilter, setAccountFilter] = useState(() => new URLSearchParams(window.location.search).get('cuenta') ?? '')
   // '' = todas; 'none' = sin categoria; si no, el id
   const [categoryFilter, setCategoryFilter] = useState('')
   const [fromFilter, setFromFilter] = useState('')
